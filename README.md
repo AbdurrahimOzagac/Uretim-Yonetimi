@@ -2,7 +2,7 @@
 
 ASP.NET Core (.NET 10) · PostgreSQL 18 · React + TypeScript (Vite) · Docker Compose
 
-> Geliştirme aşamasında: iskelet ve veritabanı şeması hazır.
+> Geliştirme aşamasında: backend ve veritabanı hazır, ekranlar sırada.
 
 ## Çalıştırma
 
@@ -50,6 +50,14 @@ Kritik kurallar veritabanında da korunur: makine başına en fazla bir devam ed
 | `GET /api/products/{id}` | Tek ürün |
 | `POST /api/products` | Ürün ekler |
 | `PUT /api/products/{id}` | Ürün günceller |
+| `GET /api/work-orders?search=&status=&machineId=&productId=&page=&pageSize=` | İş emirlerini listeler |
+| `GET /api/work-orders/{id}` | İş emri detayı |
+| `POST /api/work-orders` | İş emri oluşturur |
+| `POST /api/work-orders/{id}/start` | Başlatır |
+| `POST /api/work-orders/{id}/cancel` | İptal eder |
+| `GET /api/work-orders/{id}/production-records` | Üretim kayıtları |
+| `POST /api/work-orders/{id}/production-records` | Üretim girer; isteğe bağlı `requestId` çift kaydı önler |
+| `GET /api/dashboard` | Özet sayılar ve en çok üreten 10 makine |
 
 Hatalar `ProblemDetails` biçiminde döner: 400 geçersiz veri, 404 kayıt yok, 409 kural çakışması.
 
@@ -60,3 +68,31 @@ Hatalar `ProblemDetails` biçiminde döner: 400 geçersiz veri, 404 kayıt yok, 
 ```powershell
 dotnet test backend/WorkOrders.Tests
 ```
+
+## İş kuralları
+
+- Bekliyor → Devam ediyor → Tamamlandı. İlk iki durumdan iptal edilebilir; iptal, girilmiş üretimi silmez.
+- İş emri yalnızca aktif ve boştaki makinede başlar. Devam eden işi olan makine pasife veya bakıma alınamaz.
+- Hedefi aşan üretim girişi tümüyle reddedilir. Hedefe ulaşan iş otomatik tamamlanır, elle tamamlanamaz.
+- Dashboard miktarlarına iptal edilen iş emirleri dahil değildir.
+
+Eşzamanlı istekler satır kilidiyle sıraya girer; veritabanı kısıtları ikinci güvenlik katmanıdır.
+
+## Performans
+
+1 milyon iş emri ve 3,9 milyon üretim kaydıyla ölçüldü (i7-10700, Docker Desktop, tek kullanıcı, 7 isteğin ortancası):
+
+| İstek | Süre |
+|---|---|
+| İş emri listesi, ilk sayfa | 24 ms |
+| Liste, 50.000. (son) sayfa | 156 ms |
+| Duruma göre filtre (930 bin sonuç) | 34 ms |
+| Arama | 43–151 ms |
+| İş emri detayı | 14 ms |
+| Dashboard | 68 ms |
+
+20 eşzamanlı istekte p95: liste 35 ms, arama 138 ms, dashboard 169 ms.
+
+Bu ölçekte cache veya özet tablo gerekmedi. Arama, son sayfalar ve dashboard süresi veriyle birlikte büyür; on milyonlarca iş emrinde ilk ele alınacak yerler bunlardır.
+
+Ölçümü tekrarlamak için boş ve geçici bir veritabanında `tools/load-test/seed.sql`, ardından `tools/load-test/measure.sh` çalıştırılır.
