@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using WorkOrders.Api.Data.Configurations;
 
 namespace WorkOrders.Api.Common;
 
@@ -20,9 +21,7 @@ public class AppExceptionHandler(IProblemDetailsService problemDetails) : IExcep
         {
             NotFoundException e => (StatusCodes.Status404NotFound, "Kayıt bulunamadı", e.Message),
             ConflictException e => (StatusCodes.Status409Conflict, "İşlem yapılamadı", e.Message),
-            _ when UniqueViolationMessage(exception) is { } message =>
-                (StatusCodes.Status409Conflict, "İşlem yapılamadı", message),
-            _ => null
+            _ => FromDatabaseError(exception)
         };
 
         // Beklenmeyen hata: ayrıntı loga yazılır, kullanıcıya genel bir 500 döner.
@@ -37,19 +36,28 @@ public class AppExceptionHandler(IProblemDetailsService problemDetails) : IExcep
     }
 
     // "Önce var mı diye bak, sonra ekle" iki eşzamanlı istekte yanılır.
-    // Bu yüzden kararı unique index verir, biz yalnızca sonucunu anlaşılır mesaja çeviririz.
-    private static string? UniqueViolationMessage(Exception exception)
+    // Bu yüzden kararı veritabanı kısıtı verir, biz yalnızca sonucunu anlaşılır mesaja çeviririz.
+    private static (int, string, string)? FromDatabaseError(Exception exception)
     {
         var postgres = exception as PostgresException
             ?? (exception as DbUpdateException)?.InnerException as PostgresException;
 
-        if (postgres?.SqlState != PostgresErrorCodes.UniqueViolation) return null;
+        // PostgreSQL metinlerde \u0000 karakterini kabul etmez.
+        if (postgres?.SqlState == PostgresErrorCodes.CharacterNotInRepertoire)
+            return Invalid("Metin geçersiz bir karakter içeriyor.");
 
-        return postgres.ConstraintName switch
+        return postgres?.ConstraintName switch
         {
-            "ix_machines_code" => "Bu makine kodu zaten kullanılıyor.",
-            "ix_products_stock_code" => "Bu stok kodu zaten kullanılıyor.",
+            "ix_machines_code" => Conflict("Bu makine kodu zaten kullanılıyor."),
+            "ix_products_stock_code" => Conflict("Bu stok kodu zaten kullanılıyor."),
+            "ix_production_records_request_id" => Conflict("Bu istek numarası daha önce kullanılmış."),
+            WorkOrderConfiguration.OneActivePerMachineIndex => Conflict("Bu makinede zaten devam eden bir iş emri var."),
+            "fk_work_orders_machines_machine_id" => Invalid("Seçilen makine bulunamadı."),
+            "fk_work_orders_products_product_id" => Invalid("Seçilen ürün bulunamadı."),
             _ => null
         };
+
+        static (int, string, string) Conflict(string message) => (StatusCodes.Status409Conflict, "İşlem yapılamadı", message);
+        static (int, string, string) Invalid(string message) => (StatusCodes.Status400BadRequest, "Geçersiz istek", message);
     }
 }

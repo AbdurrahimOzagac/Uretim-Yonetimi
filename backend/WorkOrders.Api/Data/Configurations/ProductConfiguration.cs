@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using WorkOrders.Api.Common;
 using WorkOrders.Api.Entities;
 
 namespace WorkOrders.Api.Data.Configurations;
@@ -18,6 +19,8 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.Name).HasMaxLength(200);
         builder.Property(p => p.UnitProductionSeconds).HasPrecision(10, 2);
         builder.Property(p => p.CreatedAt).HasDefaultValueSql("now()");
+
+        builder.Property(p => p.SearchText).HasComputedColumnSql(SearchText.ColumnSql("stock_code"), stored: true);
 
         builder.HasIndex(p => p.StockCode).IsUnique();
     }

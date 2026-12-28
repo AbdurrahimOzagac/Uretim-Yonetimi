@@ -1,11 +1,12 @@
 using System.ComponentModel.DataAnnotations;
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 
 namespace WorkOrders.Api.Common;
 
 public class PageQuery
 {
-    [Range(1, 1_000_000, ErrorMessage = "Sayfa numarası 1 veya daha büyük olmalıdır.")]
+    [Range(1, 1_000_000, ErrorMessage = "Sayfa numarası 1 ile 1.000.000 arasında olmalıdır.")]
     public int Page { get; set; } = 1;
 
     // Üst sınır, tek istekle bütün tablonun çekilmesini engeller.
@@ -17,25 +18,19 @@ public record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int
 
 public static class PagingExtensions
 {
-    /// <summary>Sorgu sıralanmış olmalıdır; yoksa sayfalar arasında kayıt tekrarlanabilir.</summary>
-    public static async Task<PagedResult<T>> ToPagedResultAsync<T>(
-        this IQueryable<T> query, PageQuery page, CancellationToken ct)
+    /// <summary>
+    /// Sorgu sıralanmış olmalıdır; yoksa sayfalar arasında kayıt tekrarlanabilir.
+    /// Önce sayfa kesilir, sonra dönüştürülür: ilişkili tablolar yalnızca o sayfa için okunur.
+    /// </summary>
+    public static async Task<PagedResult<TResult>> ToPagedResultAsync<T, TResult>(
+        this IOrderedQueryable<T> query, PageQuery page, Expression<Func<T, TResult>> selector, CancellationToken ct)
     {
         var totalCount = await query.CountAsync(ct);
         var items = await query
             .Skip((page.Page - 1) * page.PageSize)
             .Take(page.PageSize)
+            .Select(selector)
             .ToListAsync(ct);
-        return new PagedResult<T>(items, page.Page, page.PageSize, totalCount);
+        return new PagedResult<TResult>(items, page.Page, page.PageSize, totalCount);
     }
-}
-
-public static class SearchPattern
-{
-    /// <summary>ILike bu parametre verilmezse kaçış karakterini kapatır.</summary>
-    public const string Escape = @"\";
-
-    /// <summary>Kullanıcının yazdığı % ve _ karakterlerini joker değil, düz metin sayar.</summary>
-    public static string Contains(string text) =>
-        $"%{text.Trim().Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_")}%";
 }

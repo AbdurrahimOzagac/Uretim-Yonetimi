@@ -49,6 +49,13 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("search_text")
+                        .HasComputedColumnSql("lower(translate(code || ' ' || name, 'İIı', 'iii'))", true);
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -90,6 +97,13 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
+
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("search_text")
+                        .HasComputedColumnSql("lower(translate(stock_code || ' ' || name, 'İIı', 'iii'))", true);
 
                     b.Property<string>("StockCode")
                         .IsRequired()
@@ -136,12 +150,21 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasColumnName("recorded_at")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
                     b.Property<long>("WorkOrderId")
                         .HasColumnType("bigint")
                         .HasColumnName("work_order_id");
 
                     b.HasKey("Id")
                         .HasName("pk_production_records");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_production_records_request_id")
+                        .HasFilter("request_id IS NOT NULL");
 
                     b.HasIndex("WorkOrderId", "Id")
                         .IsDescending(false, true)

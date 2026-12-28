@@ -19,6 +19,8 @@ builder.Services.AddDbContextPool<AppDbContext>(options => options
 
 builder.Services.AddScoped<MachineService>();
 builder.Services.AddScoped<ProductService>();
+builder.Services.AddScoped<WorkOrderService>();
+builder.Services.AddScoped<DashboardService>();
 
 builder.Services.AddControllers().AddJsonOptions(options =>
 {

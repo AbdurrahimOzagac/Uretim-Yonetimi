@@ -15,6 +15,8 @@ public class ProductionRecordConfiguration : IEntityTypeConfiguration<Production
 
         builder.HasOne(r => r.WorkOrder).WithMany().HasForeignKey(r => r.WorkOrderId).OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasIndex(r => r.RequestId).IsUnique().HasFilter("request_id IS NOT NULL");
+
         // İş emri detayında kayıtlar en yeniden eskiye gösterilir.
         builder.HasIndex(r => new { r.WorkOrderId, r.Id }).IsDescending(false, true);
     }

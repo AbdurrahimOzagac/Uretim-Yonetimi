@@ -23,11 +23,11 @@ public class MachineService(AppDbContext db)
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var pattern = SearchPattern.Contains(query.Search);
-            machines = machines.Where(m => EF.Functions.ILike(m.Code, pattern, SearchPattern.Escape) || EF.Functions.ILike(m.Name, pattern, SearchPattern.Escape));
+            var pattern = SearchText.Contains(query.Search);
+            machines = machines.Where(m => EF.Functions.Like(m.SearchText, pattern, SearchText.Escape));
         }
 
-        return machines.OrderBy(m => m.Code).Select(ToResponse).ToPagedResultAsync(query, ct);
+        return machines.OrderBy(m => m.Code).ToPagedResultAsync(query, ToResponse, ct);
     }
 
     public async Task<MachineResponse> GetAsync(int id, CancellationToken ct) =>
@@ -51,11 +51,9 @@ public class MachineService(AppDbContext db)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        // FOR UPDATE satırı kilitler: biz bitirene kadar bu makinede iş emri başlatılamaz.
-        // Kilit olmasaydı "aktif iş yok" dedikten hemen sonra bir iş başlayabilirdi.
-        var machine = (await db.Machines
-            .FromSql($"SELECT * FROM machines WHERE id = {id} FOR UPDATE")
-            .ToListAsync(ct)).SingleOrDefault() ?? throw NotFound();
+        // Makine kilitliyken bu makinede iş emri başlatılamaz. Kilit olmasaydı
+        // "aktif iş yok" dedikten hemen sonra bir iş başlayabilirdi.
+        var machine = await db.LockMachineAsync(id, ct) ?? throw NotFound();
 
         if (status != MachineStatus.Active &&
             await db.WorkOrders.AnyAsync(w => w.MachineId == id && w.Status == WorkOrderStatus.InProgress, ct))

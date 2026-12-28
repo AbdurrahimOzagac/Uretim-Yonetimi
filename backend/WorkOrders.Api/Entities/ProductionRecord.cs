@@ -9,4 +9,7 @@ public class ProductionRecord
 
     public int Quantity { get; set; }
     public DateTimeOffset RecordedAt { get; set; }
+
+    /// <summary>İstemcinin ürettiği numara; aynı istek tekrar gelirse ikinci kez sayılmaz.</summary>
+    public Guid? RequestId { get; set; }
 }

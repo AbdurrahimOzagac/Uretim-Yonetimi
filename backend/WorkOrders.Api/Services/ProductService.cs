@@ -20,11 +20,11 @@ public class ProductService(AppDbContext db)
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var pattern = SearchPattern.Contains(query.Search);
-            products = products.Where(p => EF.Functions.ILike(p.StockCode, pattern, SearchPattern.Escape) || EF.Functions.ILike(p.Name, pattern, SearchPattern.Escape));
+            var pattern = SearchText.Contains(query.Search);
+            products = products.Where(p => EF.Functions.Like(p.SearchText, pattern, SearchText.Escape));
         }
 
-        return products.OrderBy(p => p.StockCode).Select(ToResponse).ToPagedResultAsync(query, ct);
+        return products.OrderBy(p => p.StockCode).ToPagedResultAsync(query, ToResponse, ct);
     }
 
     public async Task<ProductResponse> GetAsync(int id, CancellationToken ct) =>
