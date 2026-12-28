@@ -8,3 +8,6 @@ node_modules/
 dist/
 *.log
 backups/
+
+# Deneme hesaplarının şifresi
+deneme-hesaplari.txt
