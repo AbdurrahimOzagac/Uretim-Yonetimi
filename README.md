@@ -1,5 +1,7 @@
 # Üretim İş Emri Yönetim Sistemi
 
+İş emirlerini, makineleri ve üretimi takip eder; kim ne yaptıysa kaydeder, fire, duruş ve OEE raporu verir.
+
 ASP.NET Core (.NET 10) · PostgreSQL 18 · React + TypeScript (Vite) · Docker Compose
 
 ## Çalıştırma
@@ -11,11 +13,7 @@ Copy-Item .env.example .env   # yalnızca ilk kurulumda, .env yoksa
 docker compose up -d --build
 ```
 
-| Adres | İçerik |
-|---|---|
-| http://localhost:8080 | Uygulama |
-| http://localhost:8080/api/health/ready | API ve veritabanı durumu |
-| http://localhost:8080/api/openapi/v1.json | API tanımı |
+Başlatmadan önce `.env` içindeki iki şifreyi değiştirin. http://localhost:8080 adresinde `admin` kullanıcı adı ve `ADMIN_PASSWORD` şifresiyle girilir. Bu ilk hesap bütün rollere sahiptir; diğer kullanıcılar Kullanıcılar sayfasından eklenir ve ilk girişte şifrelerini değiştirir.
 
 ```powershell
 docker compose ps        # servislerin durumu
@@ -24,49 +22,143 @@ docker compose down      # durdurur, veriler kalır
 docker compose down -v   # durdurur ve VERİLERİ SİLER
 ```
 
-## Yapı
+Güncelleme de `docker compose up -d --build` ile yapılır; tablolar açılışta kendiliğinden yenilenir. Önce yedek alın.
 
-- `backend/`: REST API
-- `frontend/`: React arayüzü; Nginx sunar ve `/api` isteklerini backend'e iletir
-- `docker-compose.yml`: `db`, `api` ve `web` servisleri
+## Roller
 
-## Veritabanı
+| Yetki | Operatör | Vardiya amiri | Planlama | Bakım | Yönetim | Sistem yöneticisi |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Kayıtları görme | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Başlatma, duraklatma, üretim girme, arıza bildirme | ✓ | ✓ | | | | |
+| Üretim girişini geri alma | kendisininki, 12 saat | ✓ | | | | |
+| Eksik kapatma | | ✓ | | | | |
+| Operatör atama | | ✓ | ✓ | | | |
+| İş emri açma, düzenleme, iptal; ürünler | | | ✓ | | | |
+| Makineyi durdurma ve açma | | ✓ | | ✓ | | |
+| Makine ekleme ve düzenleme | | | | ✓ | | |
+| Dashboard ve raporlar | | ✓ | ✓ | ✓ | ✓ | |
+| Operatör karşılaştırma | | ✓ | | | ✓ | |
+| İşlem geçmişi | | | | | ✓ | ✓ |
+| Kullanıcı yönetimi | | | | | | ✓ |
 
-`machines` ve `products` → `work_orders` → `production_records`; `machines` → `machine_status_changes`
+Bir kişiye birden çok rol verilebilir. Tablo tek yerde durur: `backend/WorkOrders.Api/Common/Permissions.cs`. Kontrolü sunucu yapar; arayüz yalnızca kullanılamayacak düğmeleri gizler.
 
-Kritik kurallar veritabanında da korunur: makine başına en fazla bir devam eden iş emri (kısmi unique index), hedefin aşılamaması ve durum/tarih tutarlılığı (CHECK). Tablolar API açılırken migration'larla otomatik oluşur.
+## İş kuralları
+
+**İş emri**
+- Bekliyor → Devam ediyor → Tamamlandı. Duraklatılan iş, miktarını koruyarak bekleyenlere döner ve sürdürülebilir. İptal, girilmiş üretimi silmez.
+- İş yalnızca aktif ve boştaki makinede başlar. Makine durdurulursa üzerindeki iş duraklar. Arıza bildirimi ikisini birden yapar.
+- Hedefe ulaşan iş kendiliğinden tamamlanır, hedefi aşan giriş reddedilir. Hedefe ulaşmayacak iş, nedeni yazılarak eksik kapatılır.
+- Fire hedefe sayılmaz ve nedeni zorunludur.
+- Geri alınan üretim silinmez, toplamlardan düşülür. Tamamlanan işin sağlam üretimi geri alınırsa iş yeniden açılır.
+- Atama yol gösterir; başka bir operatör de işi başlatabilir.
+- Pasif ürüne iş emri açılamaz. Ürünün birim süresi değişirse eski iş emirleri kendi süresini korur.
+
+**Vardiya**
+- Varsayılan: 08–16, 16–24, 00–08 ve pazartesi–cumartesi. Değiştirmek için `docker-compose.yml` içinde `api` servisinin `environment` bölümüne örneğin şunlar eklenir:
+
+  ```yaml
+  Factory__Shifts__0__Name: Gündüz
+  Factory__Shifts__0__Start: "08:00"
+  Factory__Shifts__0__End: "18:00"
+  Factory__WorkingDays__0: "1"   # 1 pazartesi, 7 pazar; diğer günler __1, __2…
+  ```
+
+  Verilen liste varsayılanın tamamının yerine geçer. Hatalı veya çakışan ayarda uygulama açılmaz ve nedenini loga yazar.
+- Gece yarısını aşan vardiya başladığı günün sayılır. Vardiya dışındaki üretim ayrıca gösterilir. Ayar değişikliği eski kayıtların vardiyasını değiştirmez.
+
+**OEE** = kullanılabilirlik × performans × kalite
+- Kullanılabilirlik = çalışma / (çalışma + duruş). Performans = standart süre / çalışma (en fazla %100). Kalite = sağlam / toplam.
+- Yalnızca vardiya saatleri sayılır. Planlı bakım ve kullanım dışı süre hesaba girmez; işi olmayan makinenin boş süresi ayrıca gösterilir.
+- Operatörler adetle değil, ürettikleri işin standart süresiyle karşılaştırılır.
+
+## Teknik kararlar
+
+- **Eşzamanlılık:** değişiklikler satır kilidiyle sıraya girer. Makine başına tek devam eden iş, hedefin aşılmaması ve durum/tarih tutarlılığı veritabanı kısıtlarıyla da korunur.
+- **Çift kayıt:** bağlantı koparsa aynı giriş aynı `requestId` ile tekrar gönderilir ve bir kez sayılır.
+- **Raporlar** ham kayıtları değil, günlük özet tablolarını okur. Özetler üretim girişiyle aynı transaction içinde güncellenir; `SELECT rebuild_summaries();` onları ham kayıtlardan yeniden kurar.
+- **Listeler** en çok 10.000 kayıt sayar ve gezdirir; daha fazlası "10.000+" görünür. Daha eskisine arama ve filtreyle ulaşılır.
+- **İşlem geçmişi** değişiklikle aynı transaction içinde yazılır. Üretim girişlerinin kimin olduğu kendi kayıtlarında durur.
+- **Oturum**, JavaScript'in okuyamadığı bir çerezdedir. 5 yanlış şifre hesabı 5 dakika kilitler. Rol değişikliği veya hesabın kapatılması açık oturumlara en geç 1 dakikada yansır.
 
 ## API
 
-| İstek | İşlev |
+Tanım: `/api/openapi/v1.json` (giriş gerekir). Sağlık: `/api/health/ready`.
+
+| Adres | İşlev |
 |---|---|
-| `GET /api/machines?search=&status=&type=&maintenanceDue=&page=&pageSize=` | Makineleri listeler |
-| `GET /api/machines/{id}` | Tek makine |
-| `POST /api/machines` | Makine ekler |
-| `PUT /api/machines/{id}` | Makine bilgilerini günceller |
-| `PUT /api/machines/{id}/status` | Durum günceller (`Active`, `Passive`, `Maintenance`); durdururken `reason` zorunlu |
-| `GET /api/machines/{id}/status-changes` | Durum geçmişi |
-| `GET /api/machines/{id}/status-summary` | Son 30 günde her durumda geçen süre |
-| `GET /api/products?search=&category=&isActive=&page=&pageSize=` | Ürünleri listeler |
-| `GET /api/products/categories` | Kullanılan kategoriler |
-| `GET /api/products/{id}` | Tek ürün |
-| `POST /api/products` | Ürün ekler |
-| `PUT /api/products/{id}` | Ürün günceller |
-| `GET /api/work-orders?search=&status=&priority=&overdue=&machineId=&productId=&page=&pageSize=` | İş emirlerini listeler |
-| `GET /api/work-orders/{id}` | İş emri detayı |
-| `POST /api/work-orders` | İş emri oluşturur |
-| `PUT /api/work-orders/{id}` | Öncelik, termin ve notu günceller |
-| `POST /api/work-orders/{id}/start` | Başlatır |
-| `POST /api/work-orders/{id}/cancel` | İptal eder |
-| `GET /api/work-orders/{id}/production-records` | Üretim kayıtları |
-| `POST /api/work-orders/{id}/production-records` | Sağlam üretim ve fire girer; isteğe bağlı `requestId` çift kaydı önler |
-| `POST /api/work-orders/{id}/production-records/{recordId}/void` | Yanlış girişi geri alır |
-| `GET /api/dashboard` | Özet sayılar, uyarılar ve en çok üreten 10 makine |
-| `GET /api/dashboard/production?from=&to=` | Günlük üretim, fire ve fire nedenleri (en fazla 366 gün) |
+| `/api/auth/login`, `logout`, `me`, `password`, `activity` | Oturum, yetkiler, şifre ve kendi işlemleri |
+| `/api/work-orders` | Liste, açma, düzenleme; `/{id}/start`, `pause`, `report-fault`, `short-close`, `cancel`, `assignment`, `runs` |
+| `/api/work-orders/{id}/production-records` | Üretim kayıtları ve girişi; `/{recordId}/void` geri alır |
+| `/api/machines` | Liste, ekleme, düzenleme; `/{id}/status`, `status-changes`, `status-summary` |
+| `/api/products` | Liste, ekleme, düzenleme; `/categories` |
+| `/api/dashboard`, `/api/dashboard/machines` | Anlık sayılar ve canlı makine panosu |
+| `/api/reports`, `/operators`, `/shifts` | Üretim, fire, duruş ve OEE; operatörler. `from`, `to` (en fazla 366 gün), `shift`, `machineId` |
+| `/api/users`, `/api/audit` | Kullanıcılar ve işlem geçmişi |
 
-Listelerde `sort` (sütun adı) ve `desc` (`true`/`false`) ile sıralama yapılır.
+Listelerde `search`, `page`, `pageSize`, `sort`, `desc` ve filtreler kullanılır. Hatalar `ProblemDetails` biçimindedir: 400 geçersiz veri, 401 giriş yok, 403 yetki yok, 404 kayıt yok, 409 kural çakışması.
 
-Hatalar `ProblemDetails` biçiminde döner: 400 geçersiz veri, 404 kayıt yok, 409 kural çakışması.
+## Performans
+
+5 milyon üretim kaydıyla ölçüldü (i7-10700, Docker Desktop, tek kullanıcı, 7 isteğin ortancası):
+
+| İstek | Süre |
+|---|---|
+| İş emri listesi ve filtreler | 5–20 ms |
+| Arama | 17–42 ms |
+| Tüm işleri farklı sütunlara göre sıralama | 37–58 ms |
+| İş emri detayı ve üretim kayıtları | 4–27 ms |
+| Dashboard sayıları | 43 ms |
+| Canlı makine panosu (500 makine) | 28 ms |
+| Rapor: bugün / 30 gün / 1 yıl | 17 / 127 / 268 ms |
+| Operatör karşılaştırma: 30 gün / 1 yıl | 33 / 340–363 ms |
+
+1 yıllık rapor süreleri, özet tablolarda tam bir yıllık veri varken ölçüldü.
+
+## Büyük veri ve sunum ortamı
+
+Asıl uygulamadan ayrı bir veritabanıyla http://localhost:8081 adresinde çalışır.
+
+```powershell
+docker compose -f docker-compose.demo.yml up -d --build
+```
+
+Veriyi üretir. İlk seferde 5 yıl (yaklaşık yarım saat), sonraki seferlerde yalnızca bugüne kadar eksik kalan vardiyalar:
+
+```powershell
+docker compose -f docker-compose.demo.yml exec -T db psql -U app -d work_orders -q -f /demo/seed.sql
+```
+
+Hesaplar `operator`, `amir`, `planlama`, `bakim`, `yonetim` ve `sistem`; şifreleri `.env` içindeki `ADMIN_PASSWORD`. Süreler `bash tools/demo/measure.sh` ile ölçülür.
+
+Kısa sunum akışı:
+1. Sunumdan önce ikinci komutla veriyi bugüne tamamlayın.
+2. `yonetim`: dashboard, canlı makine panosu, OEE ve duruş raporu.
+3. `operator`: bir işe üretim girin, sonra arıza bildirin. İş duraklar, makine bakıma geçer.
+4. `bakim`: makineyi yeniden açın.
+5. `yonetim`: İşlem Geçmişi'nde az önce kimin ne yaptığını gösterin.
+
+## Gerçek kullanıma geçiş
+
+- **Diğer bilgisayarlardan erişim:** uygulama güvenlik için yalnızca kurulu olduğu bilgisayardan açılır. Ağa açmak için `docker-compose.yml` içinde `web` servisinin `127.0.0.1:8080:80` satırı `8080:80` yapılır.
+- **HTTPS:** şifreler ağda açık gitmesin diye önüne sertifikalı bir ters proxy konmalı ve `api` servisine `Auth__SecureCookie: "true"` eklenmelidir.
+- **Yedek:**
+
+  ```powershell
+  docker compose exec -T db pg_dump -U app -Fc -f /tmp/yedek.dump work_orders
+  docker compose cp db:/tmp/yedek.dump backups/yedek.dump
+  ```
+
+  Geri yükleme, şu anki verinin yerine yedeği koyar:
+
+  ```powershell
+  docker compose stop api
+  docker compose cp backups/yedek.dump db:/tmp/yedek.dump
+  docker compose exec -T db pg_restore -U app -d work_orders --clean --if-exists /tmp/yedek.dump
+  docker compose start api
+  ```
+
+  Yedekler başka bir bilgisayara da kopyalanmalıdır.
 
 ## Testler
 
@@ -75,42 +167,3 @@ Hatalar `ProblemDetails` biçiminde döner: 400 geçersiz veri, 404 kayıt yok, 
 ```powershell
 dotnet test backend/WorkOrders.Tests
 ```
-
-## İş kuralları
-
-- Bekliyor → Devam ediyor → Tamamlandı. İlk iki durumdan iptal edilebilir; iptal, girilmiş üretimi silmez.
-- İş emri yalnızca aktif ve boştaki makinede başlar. Devam eden işi olan makine pasife veya bakıma alınamaz.
-- Hedefi aşan üretim girişi tümüyle reddedilir. Hedefe ulaşan iş otomatik tamamlanır, elle tamamlanamaz.
-- Fire hedefe sayılmaz: hedef 100 ise iş, 100 sağlam ürün çıkınca biter. Fire girilirken neden zorunludur.
-- Yanlış üretim girişi, iş devam ederken geri alınabilir. Kayıt silinmez, toplamlardan düşülür.
-- Termini geçmiş bekleyen veya devam eden iş "gecikti" sayılır. Öncelik, termin ve not iş kapanana kadar değişebilir.
-- Makine durdurulurken neden yazılır; her durum değişikliği geçmişte kalır. Bakımına 7 gün kalan veya bakımı geçen makine uyarı verir.
-- Pasif ürüne yeni iş emri açılamaz. Ürünün birim süresi değişirse eski iş emirleri kendi süresini korur.
-- Gün sınırları fabrikanın saatine göredir (`Factory:TimeZone`, varsayılan `Europe/Istanbul`).
-- Dashboard miktarlarına iptal edilen iş emirleri dahil değildir. Günlük üretim grafiği ise sahada yapılan bütün üretimi gösterir.
-
-Eşzamanlı istekler satır kilidiyle sıraya girer; veritabanı kısıtları ikinci güvenlik katmanıdır.
-
-## Performans
-
-1 milyon iş emri ve 3,9 milyon üretim kaydıyla ölçüldü (i7-10700, Docker Desktop, tek kullanıcı, 7 isteğin ortancası):
-
-| İstek | Süre |
-|---|---|
-| İş emri listesi, ilk sayfa | 45 ms |
-| Liste, 50.000. (son) sayfa | 176 ms |
-| Duruma göre filtre (930 bin sonuç) | 37 ms |
-| Geciken işler (20 bin sonuç) | 30 ms |
-| Arama | 60–153 ms |
-| İş emri detayı | 15 ms |
-| Dashboard | 79 ms |
-| Üretim raporu, 30 gün (336 bin kayıt) | 177 ms |
-| Üretim raporu, 1 yıl (3,9 milyon kayıt) | 1,6 sn |
-
-20 eşzamanlı istekte p95: liste 45 ms, arama 180 ms, dashboard 225 ms (ilk ölçümde 457 ms), 30 günlük rapor 325 ms.
-
-İş emri listesini farklı sütunlara göre sıralamak 25–190 ms sürer.
-
-Bu ölçekte cache veya özet tablo gerekmedi. Arama, son sayfalar, dashboard ve uzun dönem raporların süresi veriyle birlikte büyür; on milyonlarca iş emrinde ilk ele alınacak yerler bunlardır.
-
-Ölçümü tekrarlamak için boş ve geçici bir veritabanında `tools/load-test/seed.sql`, ardından `tools/load-test/measure.sh` çalıştırılır.
