@@ -14,8 +14,7 @@ public class ProductQuery : PageQuery
     [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
     public string? Search { get; set; }
 
-    [MaxLength(100, ErrorMessage = "Kategori en fazla 100 karakter olabilir.")]
-    public string? Category { get; set; }
+    public int? CategoryId { get; set; }
 
     public bool? IsActive { get; set; }
 }
@@ -32,8 +31,7 @@ public class SaveProductRequest : IValidatableObject
     [MaxLength(200, ErrorMessage = "Ürün adı en fazla 200 karakter olabilir.")]
     public string? Name { get; set; }
 
-    [MaxLength(100, ErrorMessage = "Kategori en fazla 100 karakter olabilir.")]
-    public string? Category { get; set; }
+    public int? CategoryId { get; set; }
 
     public ProductUnit Unit { get; set; } = ProductUnit.Piece;
 
@@ -57,5 +55,5 @@ public class SaveProductRequest : IValidatableObject
 }
 
 public record ProductResponse(
-    int Id, string StockCode, string Name, string? Category, ProductUnit Unit, string? Description,
+    int Id, string StockCode, string Name, int? CategoryId, string? Category, ProductUnit Unit, string? Description,
     decimal UnitProductionSeconds, bool IsActive, DateTimeOffset CreatedAt);

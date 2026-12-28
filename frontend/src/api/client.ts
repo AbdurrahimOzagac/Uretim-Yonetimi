@@ -22,6 +22,7 @@ export const api = {
   get: <T>(path: string, params?: Params) => request<T>('GET', path + toQuery(params)),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
+  delete: (path: string) => request<void>('DELETE', path),
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {

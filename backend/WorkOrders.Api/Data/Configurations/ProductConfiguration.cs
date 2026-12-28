@@ -18,7 +18,6 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
 
         builder.Property(p => p.StockCode).HasMaxLength(50);
         builder.Property(p => p.Name).HasMaxLength(200);
-        builder.Property(p => p.Category).HasMaxLength(100);
         builder.Property(p => p.Unit).HasConversion<string>().HasMaxLength(20);
         builder.Property(p => p.Description).HasMaxLength(1000);
         builder.Property(p => p.UnitProductionSeconds).HasPrecision(10, 2);
@@ -27,5 +26,6 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.SearchText).HasComputedColumnSql(SearchText.ColumnSql("stock_code"), stored: true);
 
         builder.HasIndex(p => p.StockCode).IsUnique();
+        builder.HasOne(p => p.Category).WithMany().HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
     }
 }

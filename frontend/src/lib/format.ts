@@ -1,5 +1,5 @@
 import type {
-  AuditAction, AuditSubject, MachineStatus, MachineType, ProductUnit, Role, ScrapReason, StopCategory, WorkOrderPriority, WorkOrderStatus,
+  AuditAction, AuditSubject, MachineStatus, ProductUnit, Role, ScrapReason, StopCategory, WorkOrderPriority, WorkOrderStatus,
 } from '../api/types.ts'
 
 export const machineStatusLabels: Record<MachineStatus, string> = {
@@ -13,16 +13,6 @@ export const workOrderStatusLabels: Record<WorkOrderStatus, string> = {
   InProgress: 'Devam ediyor',
   Completed: 'Tamamlandı',
   Cancelled: 'İptal edildi',
-}
-
-export const machineTypeLabels: Record<MachineType, string> = {
-  Press: 'Pres',
-  Cnc: 'CNC',
-  Lathe: 'Torna',
-  Milling: 'Freze',
-  Welding: 'Kaynak',
-  Assembly: 'Montaj',
-  Other: 'Diğer',
 }
 
 export const productUnitLabels: Record<ProductUnit, string> = { Piece: 'adet', Set: 'takım', Package: 'paket', Box: 'kutu' }
@@ -58,7 +48,7 @@ export const roleLabels: Record<Role, string> = {
   Admin: 'Sistem yöneticisi',
 }
 
-export const auditSubjectLabels: Record<AuditSubject, string> = { WorkOrder: 'İş emri', Machine: 'Makine', Product: 'Ürün', User: 'Kullanıcı' }
+export const auditSubjectLabels: Record<AuditSubject, string> = { WorkOrder: 'İş emri', Machine: 'Makine', Product: 'Ürün', User: 'Kullanıcı', MachineType: 'Makine tipi', ProductCategory: 'Kategori' }
 
 export const auditActionLabels: Record<AuditAction, string> = {
   Created: 'Oluşturdu',
@@ -73,6 +63,7 @@ export const auditActionLabels: Record<AuditAction, string> = {
   StatusChanged: 'Durumunu değiştirdi',
   PasswordReset: 'Şifresini sıfırladı',
   PasswordChanged: 'Şifresini değiştirdi',
+  Deleted: 'Sildi',
 }
 
 const numberFormat = new Intl.NumberFormat('tr-TR')

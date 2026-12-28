@@ -5,7 +5,9 @@ public enum AuditSubject
     WorkOrder,
     Machine,
     Product,
-    User
+    User,
+    MachineType,
+    ProductCategory
 }
 
 public enum AuditAction
@@ -21,7 +23,8 @@ public enum AuditAction
     ProductionVoided,
     StatusChanged,
     PasswordReset,
-    PasswordChanged
+    PasswordChanged,
+    Deleted
 }
 
 /// <summary>Kim, neyi, ne zaman değiştirdi. Yalnızca eklenir; değiştiren veya silen bir adres yoktur.</summary>

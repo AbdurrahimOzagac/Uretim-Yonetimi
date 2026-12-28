@@ -25,6 +25,8 @@ builder.Services.AddScoped<AuditLog>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<MachineService>();
 builder.Services.AddScoped<ProductService>();
+builder.Services.AddScoped<MachineTypeService>();
+builder.Services.AddScoped<ProductCategoryService>();
 builder.Services.AddScoped<WorkOrderService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<ReportService>();

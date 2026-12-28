@@ -33,9 +33,9 @@ Güncelleme de `docker compose up -d --build` ile yapılır; tablolar açılış
 | Üretim girişini geri alma | kendisininki, 12 saat | ✓ | | | | |
 | Eksik kapatma | | ✓ | | | | |
 | Operatör atama | | ✓ | ✓ | | | |
-| İş emri açma, düzenleme, iptal; ürünler | | | ✓ | | | |
+| İş emri açma, düzenleme, iptal; ürünler ve kategorileri | | | ✓ | | | |
 | Makineyi durdurma ve açma | | ✓ | | ✓ | | |
-| Makine ekleme ve düzenleme | | | | ✓ | | |
+| Makine ve makine tipi ekleme, düzenleme | | | | ✓ | | |
 | Dashboard ve raporlar | | ✓ | ✓ | ✓ | ✓ | |
 | Operatör karşılaştırma | | ✓ | | | ✓ | |
 | İşlem geçmişi | | | | | ✓ | ✓ |

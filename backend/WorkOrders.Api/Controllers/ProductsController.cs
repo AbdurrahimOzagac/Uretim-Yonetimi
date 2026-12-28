@@ -14,9 +14,6 @@ public class ProductsController(ProductService products) : ControllerBase
     public Task<PagedResult<ProductResponse>> List([FromQuery] ProductQuery query, CancellationToken ct) =>
         products.ListAsync(query, ct);
 
-    [HttpGet("categories")]
-    public Task<List<string>> ListCategories(CancellationToken ct) => products.ListCategoriesAsync(ct);
-
     [HttpGet("{id:int}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

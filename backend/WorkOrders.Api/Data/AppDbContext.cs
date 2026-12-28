@@ -12,7 +12,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 {
     public DbSet<Machine> Machines => Set<Machine>();
     public DbSet<MachineStatusChange> MachineStatusChanges => Set<MachineStatusChange>();
+    public DbSet<MachineType> MachineTypes => Set<MachineType>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
     public DbSet<ProductionRecord> ProductionRecords => Set<ProductionRecord>();
     public DbSet<WorkOrderRun> WorkOrderRuns => Set<WorkOrderRun>();

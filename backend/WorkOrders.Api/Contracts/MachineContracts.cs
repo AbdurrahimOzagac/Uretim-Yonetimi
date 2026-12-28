@@ -15,7 +15,7 @@ public class MachineQuery : PageQuery
     public string? Search { get; set; }
 
     public MachineStatus? Status { get; set; }
-    public MachineType? Type { get; set; }
+    public int? TypeId { get; set; }
 
     /// <summary>true ise yalnızca bakım tarihi geçmiş veya yaklaşan makineler.</summary>
     public bool MaintenanceDue { get; set; }
@@ -33,7 +33,7 @@ public class SaveMachineRequest
     [MaxLength(200, ErrorMessage = "Makine adı en fazla 200 karakter olabilir.")]
     public string? Name { get; set; }
 
-    public MachineType Type { get; set; } = MachineType.Other;
+    public int? TypeId { get; set; }
 
     [MaxLength(100, ErrorMessage = "Konum en fazla 100 karakter olabilir.")]
     public string? Location { get; set; }
@@ -75,7 +75,7 @@ public class UpdateMachineStatusRequest : IValidatableObject
 }
 
 public record MachineResponse(
-    int Id, string Code, string Name, MachineType Type, string? Location, string? Model, string? SerialNumber,
+    int Id, string Code, string Name, int? TypeId, string? Type, string? Location, string? Model, string? SerialNumber,
     MachineStatus Status, DateOnly? NextMaintenanceDate, bool MaintenanceDue, long? RunningWorkOrderId,
     DateTimeOffset CreatedAt);
 

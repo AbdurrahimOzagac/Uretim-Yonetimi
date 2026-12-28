@@ -9,8 +9,9 @@ import {
   Button, Card, ErrorMessage, FilterSelect, FormActions, Modal, PageHeader, Pagination, QueryView, SearchInput, SelectField, StatusBadge,
   Table, TextAreaField, TextField,
 } from '../components/ui.tsx'
+import { toOptions, useDefinitions } from '../lib/definitions.ts'
 import { formatDate, formatNumber, productUnitLabels } from '../lib/format.ts'
-import { codeField, nameField, optionalText, showServerError } from '../lib/forms.ts'
+import { codeField, nameField, optionalId, optionalText, showServerError } from '../lib/forms.ts'
 import { useCan } from '../lib/session.ts'
 import { useListParams } from '../lib/useListParams.ts'
 
@@ -27,25 +28,20 @@ const sorts = ['stockCode', 'name', 'category', 'unitProductionSeconds', 'create
 const defaultSort = { sort: 'stockCode', desc: false }
 const activity = { true: 'Aktif', false: 'Pasif' }
 
-const useCategories = () =>
-  useQuery({ queryKey: ['products', 'categories'], queryFn: () => api.get<string[]>('/products/categories') })
-
 export default function ProductsPage() {
   const { page, get, setPage, setFilter, sorting, toggleSort } = useListParams(defaultSort, sorts)
   const [editing, setEditing] = useState<Product | 'new' | null>(null)
-  const categories = useCategories()
+  const categories = useDefinitions('product-categories')
   const search = get('search')
-  const category = get('category')
+  const categoryId = /^\d{1,9}$/.test(get('category')) ? get('category') : ''
   const isActive = get('isActive') in activity ? get('isActive') : ''
-  const params = { page, search, category, isActive, ...sorting }
+  const params = { page, search, categoryId, isActive, ...sorting }
   const products = useQuery({
     queryKey: ['products', params],
     queryFn: () => api.get<Paged<Product>>('/products', params),
     placeholderData: keepPreviousData,
   })
   const canPlan = useCan('Plan')
-  // Adresten gelen kategori listede yoksa bile seçili görünür.
-  const categoryOptions = Object.fromEntries([...(categories.data ?? []), ...(category ? [category] : [])].map((c) => [c, c]))
 
   return (
     <>
@@ -54,7 +50,7 @@ export default function ProductsPage() {
       </PageHeader>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <SearchInput label="Stok kodu veya ad ara" value={search} onChange={(value) => setFilter('search', value)} />
-        <FilterSelect label="Kategori filtresi" all="Tüm kategoriler" options={categoryOptions} value={category} onChange={(value) => setFilter('category', value)} />
+        <FilterSelect label="Kategori filtresi" all="Tüm kategoriler" options={toOptions(categories.data)} value={categoryId} onChange={(value) => setFilter('category', value)} />
         <FilterSelect label="Durum filtresi" all="Tüm durumlar" options={activity} value={isActive} onChange={(value) => setFilter('isActive', value)} />
       </div>
 
@@ -65,7 +61,7 @@ export default function ProductsPage() {
               headers={headers}
               sorting={sorting}
               onSort={toggleSort}
-              empty={data.items.length === 0 && (search || category || isActive ? 'Bu filtrelere uyan ürün yok.' : 'Henüz ürün yok.')}
+              empty={data.items.length === 0 && (search || categoryId || isActive ? 'Bu filtrelere uyan ürün yok.' : 'Henüz ürün yok.')}
             >
               {data.items.map((product) => (
                 <tr key={product.id}>
@@ -103,7 +99,7 @@ export default function ProductsPage() {
 const schema = z.object({
   stockCode: codeField,
   name: nameField,
-  category: optionalText(100),
+  categoryId: optionalId,
   unit: z.string(),
   description: optionalText(1000),
   unitProductionSeconds: z
@@ -116,15 +112,26 @@ const schema = z.object({
   isActive: z.string().transform((value) => value === 'true'),
 })
 
-function ProductModal({ product, onClose }: { product: Product | null; onClose: () => void }) {
+type ProductModalProps = { product: Product | null; onClose: () => void }
+
+function ProductModal(props: ProductModalProps) {
+  const categories = useDefinitions('product-categories')
+  return (
+    <Modal title={props.product ? 'Ürünü düzenle' : 'Ürün ekle'} onClose={props.onClose}>
+      {/* Form, liste gelmeden açılmaz; yoksa kayıtlı kategori seçili görünmez ve kaydedince silinirdi. */}
+      <QueryView query={categories}>{(data) => <ProductForm {...props} categories={toOptions(data, { id: props.product?.categoryId, name: props.product?.category })} />}</QueryView>
+    </Modal>
+  )
+}
+
+function ProductForm({ product, categories, onClose }: ProductModalProps & { categories: Map<string, string> }) {
   const queryClient = useQueryClient()
-  const categories = useCategories()
   const { register, handleSubmit, setError, formState } = useForm({
     resolver: zodResolver(schema),
     defaultValues: {
       stockCode: product?.stockCode ?? '',
       name: product?.name ?? '',
-      category: product?.category ?? '',
+      categoryId: String(product?.categoryId ?? ''),
       unit: product?.unit ?? 'Piece',
       description: product?.description ?? '',
       unitProductionSeconds: product ? String(product.unitProductionSeconds).replace('.', ',') : '',
@@ -140,19 +147,15 @@ function ProductModal({ product, onClose }: { product: Product | null; onClose: 
       void queryClient.invalidateQueries()
       onClose()
     } catch (error) {
-      showServerError(error, ['stockCode', 'name', 'category', 'description', 'unitProductionSeconds'], setError)
+      showServerError(error, ['stockCode', 'name', 'categoryId', 'description', 'unitProductionSeconds'], setError)
     }
   })
 
   return (
-    <Modal title={product ? 'Ürünü düzenle' : 'Ürün ekle'} onClose={onClose}>
       <form onSubmit={submit} noValidate className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label="Stok kodu *" placeholder="STK-001" error={errors.stockCode?.message} {...register('stockCode')} />
-          <TextField label="Kategori" list="categories" placeholder="Bağlantı elemanı" error={errors.category?.message} {...register('category')} />
-          <datalist id="categories">
-            {categories.data?.map((category) => <option key={category} value={category} />)}
-          </datalist>
+          <SelectField label="Kategori" options={categories} placeholder="Seçilmedi" error={errors.categoryId?.message} {...register('categoryId')} />
         </div>
         <TextField label="Ad *" placeholder="M8 vida" error={errors.name?.message} {...register('name')} />
         <div className="grid gap-3 sm:grid-cols-2">
@@ -170,6 +173,5 @@ function ProductModal({ product, onClose }: { product: Product | null; onClose: 
         {errors.root && <ErrorMessage message={errors.root.message!} />}
         <FormActions pending={formState.isSubmitting} submitLabel={product ? 'Kaydet' : 'Ekle'} onClose={onClose} />
       </form>
-    </Modal>
   )
 }

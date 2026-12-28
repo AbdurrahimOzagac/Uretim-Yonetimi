@@ -3,29 +3,42 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 import { api } from '../api/client.ts'
-import type { Machine, MachineStatus, MachineType } from '../api/types.ts'
-import { machineStatusLabels, machineTypeLabels, stopCategoryLabels } from '../lib/format.ts'
-import { codeField, nameField, optionalDay, optionalText, showServerError } from '../lib/forms.ts'
-import { ErrorMessage, FormActions, Modal, SelectField, TextAreaField, TextField } from './ui.tsx'
+import type { Machine, MachineStatus } from '../api/types.ts'
+import { toOptions, useDefinitions } from '../lib/definitions.ts'
+import { machineStatusLabels, stopCategoryLabels } from '../lib/format.ts'
+import { codeField, nameField, optionalDay, optionalId, optionalText, showServerError } from '../lib/forms.ts'
+import { ErrorMessage, FormActions, Modal, QueryView, SelectField, TextAreaField, TextField } from './ui.tsx'
 
 const machineSchema = z.object({
   code: codeField,
   name: nameField,
-  type: z.string(),
+  typeId: optionalId,
   location: optionalText(100),
   model: optionalText(200),
   serialNumber: optionalText(100),
   nextMaintenanceDate: optionalDay,
 })
 
-export function MachineModal({ machine, onClose }: { machine: Machine | null; onClose: () => void }) {
+type MachineModalProps = { machine: Machine | null; onClose: () => void }
+
+export function MachineModal(props: MachineModalProps) {
+  const types = useDefinitions('machine-types')
+  return (
+    <Modal title={props.machine ? 'Makineyi düzenle' : 'Makine ekle'} onClose={props.onClose}>
+      {/* Form, liste gelmeden açılmaz; yoksa kayıtlı tip seçili görünmez ve kaydedince silinirdi. */}
+      <QueryView query={types}>{(data) => <MachineForm {...props} types={toOptions(data, { id: props.machine?.typeId, name: props.machine?.type })} />}</QueryView>
+    </Modal>
+  )
+}
+
+function MachineForm({ machine, types, onClose }: MachineModalProps & { types: Map<string, string> }) {
   const queryClient = useQueryClient()
   const { register, handleSubmit, setError, formState } = useForm({
     resolver: zodResolver(machineSchema),
     defaultValues: {
       code: machine?.code ?? '',
       name: machine?.name ?? '',
-      type: machine?.type ?? ('Other' satisfies MachineType),
+      typeId: String(machine?.typeId ?? ''),
       location: machine?.location ?? '',
       model: machine?.model ?? '',
       serialNumber: machine?.serialNumber ?? '',
@@ -41,16 +54,15 @@ export function MachineModal({ machine, onClose }: { machine: Machine | null; on
       void queryClient.invalidateQueries()
       onClose()
     } catch (error) {
-      showServerError(error, ['code', 'name', 'location', 'model', 'serialNumber', 'nextMaintenanceDate'], setError)
+      showServerError(error, ['code', 'name', 'typeId', 'location', 'model', 'serialNumber', 'nextMaintenanceDate'], setError)
     }
   })
 
   return (
-    <Modal title={machine ? 'Makineyi düzenle' : 'Makine ekle'} onClose={onClose}>
       <form onSubmit={submit} noValidate className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label="Kod *" placeholder="PRES-01" error={errors.code?.message} {...register('code')} />
-          <SelectField label="Tip" options={machineTypeLabels} {...register('type')} />
+          <SelectField label="Tip" options={types} placeholder="Seçilmedi" error={errors.typeId?.message} {...register('typeId')} />
         </div>
         <TextField label="Ad *" placeholder="Hidrolik pres" error={errors.name?.message} {...register('name')} />
         <div className="grid gap-3 sm:grid-cols-2">
@@ -62,7 +74,6 @@ export function MachineModal({ machine, onClose }: { machine: Machine | null; on
         {errors.root && <ErrorMessage message={errors.root.message!} />}
         <FormActions pending={formState.isSubmitting} submitLabel={machine ? 'Kaydet' : 'Ekle'} onClose={onClose} />
       </form>
-    </Modal>
   )
 }
 

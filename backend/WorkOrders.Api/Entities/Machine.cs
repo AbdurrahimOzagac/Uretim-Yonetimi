@@ -7,17 +7,6 @@ public enum MachineStatus
     Maintenance
 }
 
-public enum MachineType
-{
-    Press,
-    Cnc,
-    Lathe,
-    Milling,
-    Welding,
-    Assembly,
-    Other
-}
-
 /// <summary>Makinenin neden durduğu; duruş raporu buna göre gruplanır.</summary>
 public enum StopCategory
 {
@@ -35,7 +24,8 @@ public class Machine
     public int Id { get; set; }
     public required string Code { get; set; }
     public required string Name { get; set; }
-    public MachineType Type { get; set; } = MachineType.Other;
+    public int? TypeId { get; set; }
+    public MachineType? Type { get; set; }
     public string? Location { get; set; }
     public string? Model { get; set; }
     public string? SerialNumber { get; set; }

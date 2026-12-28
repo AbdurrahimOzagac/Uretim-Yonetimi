@@ -1,6 +1,6 @@
 import type { AuditEntry } from '../api/types.ts'
 import {
-  auditActionLabels, auditSubjectLabels, formatDate, formatDay, formatNumber, machineStatusLabels, machineTypeLabels, priorityLabels,
+  auditActionLabels, auditSubjectLabels, formatDate, formatDay, formatNumber, machineStatusLabels, priorityLabels,
   productUnitLabels, roleLabels, stopCategoryLabels,
 } from '../lib/format.ts'
 import { Link } from 'react-router'
@@ -14,6 +14,11 @@ const fieldLabels: Record<string, string> = {
   unitProductionSeconds: 'Birim süre (sn)', fullName: 'Ad soyad', roles: 'Roller',
 }
 
+/** Tiplerin kodda sabit olduğu dönemin kayıtları; yeni kayıtlarda tipin adı yazar. */
+const oldMachineTypes: Record<string, string> = {
+  Press: 'Pres', Cnc: 'CNC', Lathe: 'Torna', Milling: 'Freze', Welding: 'Kaynak', Assembly: 'Montaj', Other: 'Diğer',
+}
+
 /** Sunucu değerleri kodlarıyla saklar ("Urgent"); alanına göre Türkçesi gösterilir. */
 function showValue(field: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return 'boş'
@@ -23,7 +28,7 @@ function showValue(field: string, value: unknown): string {
   if (field === 'dueDate' || field === 'nextMaintenanceDate') return formatDay(text)
   if (field === 'roles') return text.split(', ').map((role) => roleLabels[role as keyof typeof roleLabels] ?? role).join(', ')
   const labels: Record<string, Record<string, string>> = {
-    priority: priorityLabels, status: machineStatusLabels, category: stopCategoryLabels, type: machineTypeLabels, unit: productUnitLabels,
+    priority: priorityLabels, status: machineStatusLabels, category: stopCategoryLabels, type: oldMachineTypes, unit: productUnitLabels,
   }
   return labels[field]?.[text] ?? text
 }
@@ -50,7 +55,7 @@ export default function AuditTable({ entries, showUser }: { entries: AuditEntry[
           <td className="min-w-60">
             {Object.entries(entry.changes ?? {}).map(([field, change]) => (
               <div key={field} className="break-words">
-                <span className="text-slate-500">{fieldLabels[field] ?? field}: </span>
+                <span className="text-slate-500">{entry.subject === 'Product' && field === 'category' ? 'Kategori' : (fieldLabels[field] ?? field)}: </span>
                 {change.old !== null && <span className="text-slate-500 line-through">{showValue(field, change.old)}</span>}
                 {change.old !== null && ' → '}
                 {showValue(field, change.new)}

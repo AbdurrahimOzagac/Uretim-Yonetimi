@@ -160,18 +160,20 @@ public class MachineTests(ApiFixture api)
     [Fact]
     public async Task Details_AreSavedUpdatedAndCleaned()
     {
+        var types = await _client.GetFromJsonAsync<List<DefinitionResponse>>("/api/machine-types");
+        var (press, cnc) = (types!.Single(t => t.Name == "Pres").Id, types!.Single(t => t.Name == "CNC").Id);
         var code = ApiFixture.NewCode();
         var response = await _client.PostAsJsonAsync("/api/machines", new
         {
-            code, name = "Pres", type = "Press", location = " Hat 1 ", model = "", serialNumber = "SN-1", nextMaintenanceDate = "2030-05-01"
+            code, name = "Pres", typeId = press, location = " Hat 1 ", model = "", serialNumber = "SN-1", nextMaintenanceDate = "2030-05-01"
         });
         var created = await response.ReadAsync<MachineResponse>();
-        Assert.Equal((MachineType.Press, "Hat 1", null, "SN-1"), (created.Type, created.Location, created.Model, created.SerialNumber));
+        Assert.Equal(("Pres", "Hat 1", null, "SN-1"), (created.Type, created.Location, created.Model, created.SerialNumber));
         Assert.Equal(new DateOnly(2030, 5, 1), created.NextMaintenanceDate);
 
         var updated = await (await _client.PutAsJsonAsync($"/api/machines/{created.Id}",
-            new { code, name = "Büyük Pres", type = "Cnc" })).ReadAsync<MachineResponse>();
-        Assert.Equal(("Büyük Pres", MachineType.Cnc, null), (updated.Name, updated.Type, updated.Location));
+            new { code, name = "Büyük Pres", typeId = cnc })).ReadAsync<MachineResponse>();
+        Assert.Equal(("Büyük Pres", "CNC", null), (updated.Name, updated.Type, updated.Location));
         Assert.Null(updated.NextMaintenanceDate);
         Assert.Equal(MachineStatus.Active, updated.Status);
 

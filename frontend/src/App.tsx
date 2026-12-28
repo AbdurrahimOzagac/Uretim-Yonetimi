@@ -8,6 +8,7 @@ import AccountPage from './pages/AccountPage.tsx'
 import AuditPage from './pages/AuditPage.tsx'
 import LoginPage, { FirstPasswordPage, NoRolePage } from './pages/LoginPage.tsx'
 import MachineDetailPage from './pages/MachineDetailPage.tsx'
+import DefinitionsPage from './pages/DefinitionsPage.tsx'
 import MachinesPage from './pages/MachinesPage.tsx'
 import MyOrdersPage from './pages/MyOrdersPage.tsx'
 import ProductsPage from './pages/ProductsPage.tsx'
@@ -43,7 +44,9 @@ export default function App() {
               <Route path="work-orders/:id" element={<WorkOrderDetailPage />} />
               <Route path="machines" element={<MachinesPage />} />
               <Route path="machines/:id" element={<MachineDetailPage />} />
+              <Route path="machine-types" element={<DefinitionsPage key="machine-types" list="machine-types" />} />
               <Route path="products" element={<ProductsPage />} />
+              <Route path="product-categories" element={<DefinitionsPage key="product-categories" list="product-categories" />} />
               <Route path="users" element={guard('ManageUsers', <UsersPage />)} />
               <Route path="audit" element={guard('ViewAudit', <AuditPage />)} />
               <Route path="account" element={<AccountPage />} />

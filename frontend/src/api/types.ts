@@ -1,5 +1,4 @@
 export type MachineStatus = 'Active' | 'Passive' | 'Maintenance'
-export type MachineType = 'Press' | 'Cnc' | 'Lathe' | 'Milling' | 'Welding' | 'Assembly' | 'Other'
 export type ProductUnit = 'Piece' | 'Set' | 'Package' | 'Box'
 export type WorkOrderStatus = 'Pending' | 'InProgress' | 'Completed' | 'Cancelled'
 export type WorkOrderPriority = 'Low' | 'Normal' | 'High' | 'Urgent'
@@ -31,10 +30,10 @@ export type User = {
   createdAt: string
 }
 
-export type AuditSubject = 'WorkOrder' | 'Machine' | 'Product' | 'User'
+export type AuditSubject = 'WorkOrder' | 'Machine' | 'Product' | 'User' | 'MachineType' | 'ProductCategory'
 export type AuditAction =
   | 'Created' | 'Updated' | 'Started' | 'Paused' | 'FaultReported' | 'ShortClosed' | 'Cancelled' | 'Assigned'
-  | 'ProductionVoided' | 'StatusChanged' | 'PasswordReset' | 'PasswordChanged'
+  | 'ProductionVoided' | 'StatusChanged' | 'PasswordReset' | 'PasswordChanged' | 'Deleted'
 
 export type AuditEntry = {
   id: number
@@ -56,7 +55,8 @@ export type Machine = {
   id: number
   code: string
   name: string
-  type: MachineType
+  typeId: number | null
+  type: string | null
   location: string | null
   model: string | null
   serialNumber: string | null
@@ -66,6 +66,9 @@ export type Machine = {
   runningWorkOrderId: number | null
   createdAt: string
 }
+
+/** Makine tipi veya ürün kategorisi. */
+export type Definition = { id: number; name: string; usageCount: number }
 
 export type MachineStatusChange = {
   id: number
@@ -87,6 +90,7 @@ export type Product = {
   id: number
   stockCode: string
   name: string
+  categoryId: number | null
   category: string | null
   unit: ProductUnit
   description: string | null

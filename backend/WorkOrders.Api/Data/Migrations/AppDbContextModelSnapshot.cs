@@ -401,11 +401,9 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
 
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("type");
+                    b.Property<int?>("TypeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("type_id");
 
                     b.HasKey("Id")
                         .HasName("pk_machines");
@@ -414,13 +412,14 @@ namespace WorkOrders.Api.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_machines_code");
 
+                    b.HasIndex("TypeId")
+                        .HasDatabaseName("ix_machines_type_id");
+
                     b.ToTable("machines", null, t =>
                         {
                             t.HasCheckConstraint("ck_machines_not_blank", "btrim(code) <> '' AND btrim(name) <> ''");
 
                             t.HasCheckConstraint("ck_machines_status", "status IN ('Active', 'Passive', 'Maintenance')");
-
-                            t.HasCheckConstraint("ck_machines_type", "type IN ('Press', 'Cnc', 'Lathe', 'Milling', 'Welding', 'Assembly', 'Other')");
                         });
                 });
 
@@ -512,6 +511,41 @@ namespace WorkOrders.Api.Data.Migrations
                     b.ToTable("machine_time_daily", (string)null);
                 });
 
+            modelBuilder.Entity("WorkOrders.Api.Entities.MachineType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("name_key")
+                        .HasComputedColumnSql("lower(translate(name, 'İIı', 'iii'))", true);
+
+                    b.HasKey("Id")
+                        .HasName("pk_machine_types");
+
+                    b.HasIndex("NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_machine_types_name_key");
+
+                    b.ToTable("machine_types", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_machine_types_not_blank", "btrim(name) <> ''");
+                        });
+                });
+
             modelBuilder.Entity("WorkOrders.Api.Entities.Product", b =>
                 {
                     b.Property<int>("Id")
@@ -521,10 +555,9 @@ namespace WorkOrders.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("Category")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("category");
+                    b.Property<int?>("CategoryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("category_id");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .ValueGeneratedOnAdd()
@@ -574,6 +607,9 @@ namespace WorkOrders.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_products");
 
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_products_category_id");
+
                     b.HasIndex("StockCode")
                         .IsUnique()
                         .HasDatabaseName("ix_products_stock_code");
@@ -585,6 +621,41 @@ namespace WorkOrders.Api.Data.Migrations
                             t.HasCheckConstraint("ck_products_unit", "unit IN ('Piece', 'Set', 'Package', 'Box')");
 
                             t.HasCheckConstraint("ck_products_unit_production_seconds", "unit_production_seconds > 0");
+                        });
+                });
+
+            modelBuilder.Entity("WorkOrders.Api.Entities.ProductCategory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("name_key")
+                        .HasComputedColumnSql("lower(translate(name, 'İIı', 'iii'))", true);
+
+                    b.HasKey("Id")
+                        .HasName("pk_product_categories");
+
+                    b.HasIndex("NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_product_categories_name_key");
+
+                    b.ToTable("product_categories", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_product_categories_not_blank", "btrim(name) <> ''");
                         });
                 });
 
@@ -1130,6 +1201,17 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasConstraintName("fk_user_tokens_users_user_id");
                 });
 
+            modelBuilder.Entity("WorkOrders.Api.Entities.Machine", b =>
+                {
+                    b.HasOne("WorkOrders.Api.Entities.MachineType", "Type")
+                        .WithMany()
+                        .HasForeignKey("TypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_machines_machine_types_type_id");
+
+                    b.Navigation("Type");
+                });
+
             modelBuilder.Entity("WorkOrders.Api.Entities.MachineStatusChange", b =>
                 {
                     b.HasOne("WorkOrders.Api.Entities.Machine", null)
@@ -1138,6 +1220,17 @@ namespace WorkOrders.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_machine_status_changes_machines_machine_id");
+                });
+
+            modelBuilder.Entity("WorkOrders.Api.Entities.Product", b =>
+                {
+                    b.HasOne("WorkOrders.Api.Entities.ProductCategory", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_products_product_categories_category_id");
+
+                    b.Navigation("Category");
                 });
 
             modelBuilder.Entity("WorkOrders.Api.Entities.ProductionRecord", b =>

@@ -61,6 +61,11 @@ public class AppExceptionHandler(IProblemDetailsService problemDetails) : IExcep
         {
             "ix_machines_code" => Conflict("Bu makine kodu zaten kullanılıyor."),
             "ix_products_stock_code" => Conflict("Bu stok kodu zaten kullanılıyor."),
+            "ix_machine_types_name_key" => Conflict("Bu makine tipi zaten var."),
+            "ix_product_categories_name_key" => Conflict("Bu kategori zaten var."),
+            // Liste kaydı, tam seçildiği sırada silinmiş ya da tam silinirken seçilmiştir.
+            "fk_machines_machine_types_type_id" => Conflict("Bu makine tipi az önce değişti. Sayfayı yenileyip tekrar deneyin."),
+            "fk_products_product_categories_category_id" => Conflict("Bu kategori az önce değişti. Sayfayı yenileyip tekrar deneyin."),
             "ix_users_normalized_user_name" => Conflict("Bu kullanıcı adı zaten kullanılıyor."),
             "ix_production_records_request_id" => Conflict("Bu istek numarası daha önce kullanılmış."),
             WorkOrderConfiguration.OneActivePerMachineIndex => Conflict("Bu makinede zaten devam eden bir iş emri var."),

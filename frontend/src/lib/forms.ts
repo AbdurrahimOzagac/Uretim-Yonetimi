@@ -25,6 +25,9 @@ export const optionalText = (max: number) => z.string().trim().max(max, `En fazl
 /** Boş bırakılan tarih sunucuya null gider. */
 export const optionalDay = z.string().transform((value) => value || null)
 
+/** Seçim kutusundaki kayıt; seçilmediyse sunucuya null gider. */
+export const optionalId = z.string().transform((value) => (value ? Number(value) : null))
+
 /** Boş bırakılırsa 0 sayılır. */
 export const optionalQuantity = z
   .string()

@@ -11,7 +11,10 @@ public static class SearchText
 
     /// <summary>search_text sütununu üreten SQL.</summary>
     public static string ColumnSql(string codeColumn, string nameColumn = "name") =>
-        $"lower(translate({codeColumn} || ' ' || {nameColumn}, 'İIı', 'iii'))";
+        FoldSql($"{codeColumn} || ' ' || {nameColumn}");
+
+    /// <summary>Metnin büyük/küçük harf ve ı/i farkı kalmamış hâli.</summary>
+    public static string FoldSql(string expression) => $"lower(translate({expression}, 'İIı', 'iii'))";
 
     /// <summary>"İçinde geçen" deseni. Kullanıcının yazdığı % ve _ joker değil, düz metin sayılır.</summary>
     public static string Contains(string text)

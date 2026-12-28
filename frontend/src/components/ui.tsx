@@ -111,7 +111,7 @@ export function FilterSelect({
 }: {
   label: string
   all: string
-  options: Record<string, string>
+  options: Record<string, string> | Map<string, string>
   value: string
   onChange: (value: string) => void
 }) {
@@ -123,7 +123,7 @@ export function FilterSelect({
       className="max-w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm"
     >
       <option value="">{all}</option>
-      {Object.entries(options).map(([key, text]) => (
+      {[...(options instanceof Map ? options : Object.entries(options))].map(([key, text]) => (
         <option key={key} value={key}>
           {text}
         </option>

@@ -58,16 +58,17 @@ SELECT :'now'::timestamptz AS now,
   WHERE u.user_name <> 'admin';
 
   -- 460 makine çalışıyor, 25'i şu an duruyor, 15'i kullanım dışı.
-  INSERT INTO machines (code, name, type, location, next_maintenance_date, status, created_at)
+  INSERT INTO machines (code, name, type_id, location, next_maintenance_date, status, created_at)
   SELECT 'MK-' || lpad(i::text, 3, '0'), (ARRAY['Hidrolik Pres','CNC Torna','Freze','Kaynak Robotu','Montaj Hattı'])[1 + i % 5] || ' ' || 1 + i / 5,
-         (ARRAY['Press','Cnc','Milling','Welding','Assembly'])[1 + i % 5], 'Hat ' || 1 + i % 12, (:'now'::timestamptz)::date - 5 + i % 180,
+         (SELECT t.id FROM machine_types t WHERE t.name = (ARRAY['Pres','CNC','Freze','Kaynak','Montaj'])[1 + i % 5]), 'Hat ' || 1 + i % 12, (:'now'::timestamptz)::date - 5 + i % 180,
          CASE WHEN i % 33 = 7 THEN 'Passive' WHEN i % 20 = 3 THEN 'Maintenance' ELSE 'Active' END, :'since'
   FROM generate_series(1, 500) i;
 
-  INSERT INTO products (stock_code, name, category, unit_production_seconds, created_at)
+  INSERT INTO product_categories (name) VALUES ('Bağlantı'), ('Aktarma'), ('Gövde'), ('Sızdırmazlık') ON CONFLICT DO NOTHING;
+  INSERT INTO products (stock_code, name, category_id, unit_production_seconds, created_at)
   SELECT 'STK-' || lpad(i::text, 5, '0'),
          (ARRAY['Cıvata','Somun','Mil','Dişli','Flanş','Rulman Yatağı','Kapak','Conta'])[1 + i % 8] || ' ' || (ARRAY['M6','M8','M10','M12','Ø20','Ø32','Ø50'])[1 + i % 7] || ' - ' || i,
-         (ARRAY['Bağlantı','Bağlantı','Aktarma','Aktarma','Gövde','Gövde','Gövde','Sızdırmazlık'])[1 + i % 8],
+         (SELECT c.id FROM product_categories c WHERE c.name = (ARRAY['Bağlantı','Bağlantı','Aktarma','Aktarma','Gövde','Gövde','Gövde','Sızdırmazlık'])[1 + i % 8]),
          round((4 + 110 * power(random(), 2))::numeric, 2), :'since'
   FROM generate_series(1, 10000) i;
 

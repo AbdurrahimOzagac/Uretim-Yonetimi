@@ -96,17 +96,16 @@ public class ProductTests(ApiFixture api)
     [Fact]
     public async Task Details_FilterByCategoryAndActivity()
     {
-        var category = ApiFixture.NewCode("K");
+        var category = await (await _client.PostAsJsonAsync("/api/product-categories", new { name = ApiFixture.NewCode("K") })).ReadAsync<DefinitionResponse>();
         foreach (var isActive in new[] { true, false })
             await _client.PostAsJsonAsync("/api/products", new
             {
-                stockCode = ApiFixture.NewCode(), name = "Vida", unitProductionSeconds = 1, category, unit = "Box", description = "Paslanmaz", isActive
+                stockCode = ApiFixture.NewCode(), name = "Vida", unitProductionSeconds = 1, categoryId = category.Id, unit = "Box", description = "Paslanmaz", isActive
             });
 
         var active = await _client.GetFromJsonAsync<PagedResult<ProductResponse>>(
-            $"/api/products?category={category}&isActive=true", ApiFixture.Json);
+            $"/api/products?categoryId={category.Id}&isActive=true", ApiFixture.Json);
         var product = Assert.Single(active!.Items);
-        Assert.Equal((category, ProductUnit.Box, "Paslanmaz", true), (product.Category, product.Unit, product.Description, product.IsActive));
-        Assert.Contains(category, (await _client.GetFromJsonAsync<List<string>>("/api/products/categories"))!);
+        Assert.Equal((category.Name, ProductUnit.Box, "Paslanmaz", true), (product.Category, product.Unit, product.Description, product.IsActive));
     }
 }

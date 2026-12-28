@@ -12,7 +12,9 @@ const links: { to: string; label: string; icon: IconName; needs: Permission[] }[
   { to: '/my-orders', label: 'İş Emirlerim', icon: 'tasks', needs: ['Produce', 'Plan'] },
   { to: '/work-orders', label: 'İş Emirleri', icon: 'orders', needs: ['View'] },
   { to: '/machines', label: 'Makineler', icon: 'machines', needs: ['View'] },
+  { to: '/machine-types', label: 'Makine Tipleri', icon: 'types', needs: ['ManageMachines'] },
   { to: '/products', label: 'Ürünler', icon: 'products', needs: ['View'] },
+  { to: '/product-categories', label: 'Ürün Kategorileri', icon: 'categories', needs: ['Plan'] },
   { to: '/users', label: 'Kullanıcılar', icon: 'users', needs: ['ManageUsers'] },
   { to: '/audit', label: 'İşlem Geçmişi', icon: 'history', needs: ['ViewAudit'] },
 ]

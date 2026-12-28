@@ -6,7 +6,7 @@ import type { Machine, MachineStatusChange, MachineStatusSummary, Paged, WorkOrd
 import { MachineModal, MachineStatusModal } from '../components/MachineModals.tsx'
 import { Button, Card, DateWarning, Facts, PageHeader, Pagination, QueryView, StatusBadge, Table } from '../components/ui.tsx'
 import WorkOrderTable from '../components/WorkOrderTable.tsx'
-import { formatDate, formatDuration, machineTypeLabels, stopCategoryLabels } from '../lib/format.ts'
+import { formatDate, formatDuration, stopCategoryLabels } from '../lib/format.ts'
 import { usePermissions } from '../lib/session.ts'
 
 export default function MachineDetailPage() {
@@ -47,7 +47,7 @@ function Detail({ machine }: { machine: Machine }) {
         <Card className="p-5 lg:col-span-2">
           <Facts
             items={{
-              Tip: machineTypeLabels[machine.type],
+              Tip: machine.type,
               Konum: machine.location,
               'Marka / model': machine.model,
               'Seri no': machine.serialNumber,

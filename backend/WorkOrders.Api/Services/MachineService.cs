@@ -23,7 +23,7 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
     {
         var limit = clock.Today.AddDays(MaintenanceWarningDays);
         return m => new MachineResponse(
-            m.Id, m.Code, m.Name, m.Type, m.Location, m.Model, m.SerialNumber, m.Status, m.NextMaintenanceDate,
+            m.Id, m.Code, m.Name, m.TypeId, m.Type!.Name, m.Location, m.Model, m.SerialNumber, m.Status, m.NextMaintenanceDate,
             m.Status != MachineStatus.Passive && m.NextMaintenanceDate != null && m.NextMaintenanceDate <= limit,
             db.WorkOrders.Where(w => w.MachineId == m.Id && w.Status == WorkOrderStatus.InProgress)
                 .Select(w => (long?)w.Id).FirstOrDefault(),
@@ -35,7 +35,7 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
         var machines = db.Machines.AsNoTracking();
 
         if (query.Status is { } status) machines = machines.Where(m => m.Status == status);
-        if (query.Type is { } type) machines = machines.Where(m => m.Type == type);
+        if (query.TypeId is { } typeId) machines = machines.Where(m => m.TypeId == typeId);
         if (query.MaintenanceDue) machines = machines.Where(IsMaintenanceDue(clock.Today));
 
         if (!string.IsNullOrWhiteSpace(query.Search))
@@ -44,11 +44,12 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
             machines = machines.Where(m => EF.Functions.Like(m.SearchText, pattern, SearchText.Escape));
         }
 
-        // Boş konum ve bakım tarihleri iki yönde de sonda kalır.
+        // Boş tip, konum ve bakım tarihleri iki yönde de sonda kalır.
         var sorted = query.Sort switch
         {
             MachineSort.Name => machines.SortBy(m => EF.Functions.Collate(m.Name, Sorting.TurkishCollation), query.Desc),
-            MachineSort.Type => machines.SortBy(m => m.Type, query.Desc),
+            MachineSort.Type => machines.OrderBy(m => m.TypeId == null)
+                .ThenSortBy(m => EF.Functions.Collate(m.Type!.Name, Sorting.TurkishCollation), query.Desc),
             MachineSort.Location => machines.OrderBy(m => m.Location == null)
                 .ThenSortBy(m => EF.Functions.Collate(m.Location!, Sorting.TurkishCollation), query.Desc),
             MachineSort.Status => machines.SortBy(m => m.Status, query.Desc),
@@ -71,7 +72,7 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
         {
             Code = CodeFormat.Normalize(request.Code!), Name = request.Name!.Trim(), Status = request.Status, CreatedAt = now
         };
-        ApplyDetails(machine, request);
+        await ApplyDetailsAsync(machine, request, ct);
         machine.StatusChanges.Add(new MachineStatusChange
         {
             Status = request.Status,
@@ -94,11 +95,11 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
 
     public async Task<MachineResponse> UpdateAsync(int id, SaveMachineRequest request, CancellationToken ct)
     {
-        var machine = await db.Machines.SingleOrDefaultAsync(m => m.Id == id, ct) ?? throw NotFound();
+        var machine = await db.Machines.Include(m => m.Type).SingleOrDefaultAsync(m => m.Id == id, ct) ?? throw NotFound();
         var before = Details(machine);
         machine.Code = CodeFormat.Normalize(request.Code!);
         machine.Name = request.Name!.Trim();
-        ApplyDetails(machine, request);
+        await ApplyDetailsAsync(machine, request, ct);
         Audit(AuditAction.Updated, machine, before.Zip(Details(machine), (old, now) => (old.Name, old.Value, now.Value)).ToArray());
         await db.SaveChangesAsync(ct);
         return await GetAsync(id, ct);
@@ -106,13 +107,15 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
 
     private static (string Name, object? Value)[] Details(Machine m) =>
     [
-        ("code", m.Code), ("name", m.Name), ("type", m.Type), ("location", m.Location), ("model", m.Model),
+        ("code", m.Code), ("name", m.Name), ("type", m.Type?.Name), ("location", m.Location), ("model", m.Model),
         ("serialNumber", m.SerialNumber), ("nextMaintenanceDate", m.NextMaintenanceDate)
     ];
 
-    private static void ApplyDetails(Machine machine, SaveMachineRequest request)
+    private async Task ApplyDetailsAsync(Machine machine, SaveMachineRequest request, CancellationToken ct)
     {
-        machine.Type = request.Type;
+        machine.Type = request.TypeId is not { } typeId ? null
+            : await db.MachineTypes.SingleOrDefaultAsync(t => t.Id == typeId, ct)
+              ?? throw new InvalidFieldException(nameof(request.TypeId), "Seçilen makine tipi bulunamadı.");
         machine.Location = OptionalText.Clean(request.Location);
         machine.Model = OptionalText.Clean(request.Model);
         machine.SerialNumber = OptionalText.Clean(request.SerialNumber);
