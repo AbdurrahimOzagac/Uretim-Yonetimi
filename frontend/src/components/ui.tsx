@@ -1,0 +1,278 @@
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import type { MachineStatus, WorkOrderStatus } from '../api/types.ts'
+import { formatNumber, machineStatusLabels, percent, workOrderStatusLabels } from '../lib/format.ts'
+
+const inputClass =
+  'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-offset-2 focus:outline-2 focus:outline-blue-600 aria-invalid:border-red-500 disabled:bg-slate-100'
+
+const buttonStyles = {
+  primary: 'bg-blue-600 text-white hover:bg-blue-700',
+  secondary: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
+  danger: 'bg-red-600 text-white hover:bg-red-700',
+}
+
+export function Button({
+  variant = 'primary',
+  className = '',
+  ...props
+}: ComponentProps<'button'> & { variant?: keyof typeof buttonStyles }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={`cursor-pointer rounded-md px-3 py-2 text-sm font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50 ${buttonStyles[variant]} ${className}`}
+    />
+  )
+}
+
+export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-2xl font-semibold">{title}</h1>
+      {children}
+    </div>
+  )
+}
+
+export function Card({ className = '', ...props }: ComponentProps<'section'>) {
+  return <section {...props} className={`rounded-lg border border-slate-200 bg-white ${className}`} />
+}
+
+type FieldProps = { label: string; error?: string; hint?: string }
+
+export function TextField({ label, error, hint, ...props }: FieldProps & ComponentProps<'input'>) {
+  const id = useId()
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-sm font-medium">
+        {label}
+      </label>
+      <input
+        id={id}
+        autoComplete="off"
+        {...props}
+        className={inputClass}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={`${id}-note`}
+      />
+      <FieldNote id={`${id}-note`} error={error} hint={hint} />
+    </div>
+  )
+}
+
+export function FieldNote({ id, error, hint }: { id: string; error?: string; hint?: string }) {
+  return (
+    <p id={id} className={`mt-1 text-sm ${error ? 'text-red-700' : 'text-slate-500'}`}>
+      {error ?? hint}
+    </p>
+  )
+}
+
+export function ErrorMessage({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-red-50 px-4 py-3 text-sm text-red-800">
+      {message}
+      {onRetry && (
+        <Button variant="secondary" onClick={onRetry}>
+          Tekrar dene
+        </Button>
+      )}
+    </div>
+  )
+}
+
+type QueryLike<T> = { data: T | undefined; error: Error | null; refetch: () => unknown }
+
+/** Her ekranda aynı davranış: yükleniyor, hata veya içerik. Eski veri varken gelen hata içeriği silmez. */
+export function QueryView<T>({ query, children }: { query: QueryLike<T>; children: (data: T) => ReactNode }) {
+  return (
+    <>
+      {query.error && (
+        <div className="mb-4">
+          <ErrorMessage message={query.error.message} onRetry={() => query.refetch()} />
+        </div>
+      )}
+      {query.data !== undefined
+        ? children(query.data)
+        : !query.error && (
+            <p role="status" className="animate-pulse py-10 text-center text-sm text-slate-500">
+              Yükleniyor…
+            </p>
+          )}
+    </>
+  )
+}
+
+export function Table({ headers, empty, children }: { headers: string[]; empty?: string | false; children: ReactNode }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead className="border-b border-slate-200 text-slate-500">
+          <tr>
+            {headers.map((header) => (
+              <th key={header} scope="col" className="px-4 py-3 font-medium whitespace-nowrap">
+                {header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100 [&_td]:px-4 [&_td]:py-3">{children}</tbody>
+      </table>
+      {empty && <p className="px-4 py-10 text-center text-sm text-slate-500">{empty}</p>}
+    </div>
+  )
+}
+
+export function Pagination({
+  page,
+  pageSize,
+  totalCount,
+  onChange,
+}: {
+  page: number
+  pageSize: number
+  totalCount: number
+  onChange: (page: number) => void
+}) {
+  const lastPage = Math.max(1, Math.ceil(totalCount / pageSize))
+  if (totalCount === 0) return null
+  return (
+    <nav aria-label="Sayfalar" className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-sm text-slate-600">
+      <span>
+        {formatNumber(totalCount)} kayıt · Sayfa {formatNumber(page)} / {formatNumber(lastPage)}
+      </span>
+      <span className="flex gap-2">
+        <Button variant="secondary" disabled={page <= 1} onClick={() => onChange(1)}>
+          İlk
+        </Button>
+        <Button variant="secondary" disabled={page <= 1} onClick={() => onChange(Math.min(page - 1, lastPage))}>
+          Önceki
+        </Button>
+        <Button variant="secondary" disabled={page >= lastPage} onClick={() => onChange(page + 1)}>
+          Sonraki
+        </Button>
+        <Button variant="secondary" disabled={page >= lastPage} onClick={() => onChange(lastPage)}>
+          Son
+        </Button>
+      </span>
+    </nav>
+  )
+}
+
+/** Yazma durunca (300 ms) arar; her tuşta sunucuya istek gitmez. */
+export function SearchInput({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
+  const [text, setText] = useState(value)
+  const [sent, setSent] = useState(value)
+  const [previousValue, setPreviousValue] = useState(value)
+
+  // Değer dışarıdan değiştiyse (menü, geri tuşu) kutu da güncellenir; kendi gönderdiğimizse dokunulmaz.
+  if (value !== previousValue) {
+    setPreviousValue(value)
+    if (value !== sent) {
+      setText(value)
+      setSent(value)
+    }
+  }
+
+  const search = text.trim()
+  useEffect(() => {
+    if (search === sent) return
+    const timer = setTimeout(() => {
+      setSent(search)
+      onChange(search)
+    }, 300)
+    return () => clearTimeout(timer)
+  })
+
+  return (
+    <input
+      type="search"
+      aria-label={label}
+      placeholder={label}
+      maxLength={200}
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+      className={`${inputClass} sm:max-w-xs`}
+    />
+  )
+}
+
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  useEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md overflow-visible rounded-lg p-6 shadow-xl backdrop:bg-slate-900/40"
+    >
+      <h2 id={titleId} className="mb-4 text-lg font-semibold">
+        {title}
+      </h2>
+      {children}
+    </dialog>
+  )
+}
+
+export function FormActions({ pending, submitLabel, onClose }: { pending: boolean; submitLabel: string; onClose: () => void }) {
+  return (
+    <div className="flex justify-end gap-2 pt-2">
+      <Button variant="secondary" onClick={onClose} disabled={pending}>
+        Vazgeç
+      </Button>
+      <Button type="submit" disabled={pending}>
+        {pending ? 'Kaydediliyor…' : submitLabel}
+      </Button>
+    </div>
+  )
+}
+
+const statusColors = {
+  Active: 'bg-emerald-100 text-emerald-800',
+  Passive: 'bg-slate-200 text-slate-700',
+  Maintenance: 'bg-amber-100 text-amber-900',
+  Pending: 'bg-slate-200 text-slate-700',
+  InProgress: 'bg-blue-100 text-blue-800',
+  Completed: 'bg-emerald-100 text-emerald-800',
+  Cancelled: 'bg-red-100 text-red-800',
+}
+
+export function StatusBadge({ status }: { status: MachineStatus | WorkOrderStatus }) {
+  const label = { ...machineStatusLabels, ...workOrderStatusLabels }[status]
+  return (
+    <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${statusColors[status]}`}>
+      {label}
+    </span>
+  )
+}
+
+export function Progress({ produced, target }: { produced: number; target: number }) {
+  const value = percent(produced, target)
+  return (
+    <div className="min-w-32">
+      <div
+        role="progressbar"
+        aria-label="İlerleme"
+        aria-valuenow={value}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-2 overflow-hidden rounded-full bg-slate-200"
+      >
+        <div className="h-full rounded-full bg-blue-600" style={{ width: `${value}%` }} />
+      </div>
+      <div className="mt-1 text-xs whitespace-nowrap text-slate-600 tabular-nums">
+        {formatNumber(produced)} / {formatNumber(target)} (%{value})
+      </div>
+    </div>
+  )
+}

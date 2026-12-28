@@ -1,0 +1,31 @@
+import type { FieldValues, Path, UseFormSetError } from 'react-hook-form'
+import { z } from 'zod'
+import { ApiError } from '../api/client.ts'
+
+/** Yalnızca rakam kabul eder; "1.5" veya "1e3" gibi girişler sessizce dönüştürülmez. */
+export const quantityField = z
+  .string()
+  .trim()
+  .min(1, 'Miktar zorunludur.')
+  .regex(/^\d+$/, 'Yalnızca rakam girin.')
+  .transform(Number)
+  .refine((value) => value >= 1 && value <= 1_000_000_000, '1 ile 1.000.000.000 arasında olmalıdır.')
+
+export const codeField = z
+  .string()
+  .trim()
+  .min(1, 'Kod zorunludur.')
+  .max(50, 'En fazla 50 karakter olabilir.')
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'Yalnızca İngilizce harf, rakam, nokta, tire ve alt çizgi kullanın.')
+
+export const nameField = z.string().trim().min(1, 'Ad zorunludur.').max(200, 'En fazla 200 karakter olabilir.')
+
+/** Sunucunun bulduğu hatayı ilgili alanın altına, alana ait değilse formun altına yazar. */
+export function showServerError<T extends FieldValues>(error: unknown, fields: Path<T>[], setError: UseFormSetError<T>) {
+  const fieldErrors = error instanceof ApiError ? error.fieldErrors : {}
+  const known = fields.filter((field) => fieldErrors[field])
+  for (const field of known) setError(field, { message: fieldErrors[field] })
+  if (known.length === 0) {
+    setError('root', { message: error instanceof Error ? error.message : 'Beklenmeyen bir hata oluştu.' })
+  }
+}

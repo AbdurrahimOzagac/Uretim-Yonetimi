@@ -2,8 +2,6 @@
 
 ASP.NET Core (.NET 10) · PostgreSQL 18 · React + TypeScript (Vite) · Docker Compose
 
-> Geliştirme aşamasında: backend ve veritabanı hazır, ekranlar sırada.
-
 ## Çalıştırma
 
 Yalnızca Docker gerekir.
