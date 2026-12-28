@@ -200,6 +200,22 @@ public class ReportTests(ApiFixture api)
         Assert.Equal(0, await CountAsync("createdFrom=2019-05-07"));
     }
 
+    [Fact]
+    public void ShorterShiftSettings_ReplaceDefaultsCompletely()
+    {
+        // Gerçek appsettings.json üzerine ortam değişkeniyle gelen ayarlar gibi.
+        var settings = new Dictionary<string, string?> { ["Factory:Shifts:0:Start"] = "08:00", ["Factory:Shifts:0:End"] = "18:00" };
+        for (var day = 1; day <= 5; day++) settings[$"Factory:WorkingDays:{day - 1}"] = day.ToString();
+        IConfiguration Build(Dictionary<string, string?> extra) => new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json")).AddInMemoryCollection(extra).Build();
+
+        var custom = new FactoryClock(Build(settings), TimeProvider.System);
+        Assert.Equal([1, 2, 3, 4, 5], custom.WorkingDays);
+        Assert.Single(custom.Shifts);
+        var standard = new FactoryClock(Build([]), TimeProvider.System);
+        Assert.Equal((3, 6), (standard.Shifts.Count, standard.WorkingDays.Length));
+    }
+
     [Theory]
     [InlineData("22:00", "06:00", "05:00", "13:00")] // çakışan
     [InlineData("8", "16:00", "16:00", "00:00")]     // biçimi bozuk

@@ -10,6 +10,16 @@ public record ShiftSetting(short No, string Name, TimeOnly Start, TimeOnly End);
 /// </summary>
 public class FactoryClock
 {
+    // Burada durur, appsettings.json'da değil: .NET listeleri sıra numarasına göre birleştirir. Orada olsaydı
+    // beş gün verilen ayarda altıncı gün varsayılandan kalırdı.
+    private static readonly ShiftSetting[] DefaultShifts =
+    [
+        new(1, "Gündüz", new(8, 0), new(16, 0)),
+        new(2, "Akşam", new(16, 0), new(0, 0)),
+        new(3, "Gece", new(0, 0), new(8, 0))
+    ];
+    private static readonly int[] DefaultWorkingDays = [1, 2, 3, 4, 5, 6];
+
     private readonly TimeProvider _time;
     private readonly TimeZoneInfo _zone;
 
@@ -27,8 +37,8 @@ public class FactoryClock
             .Select(section => int.TryParse(section.Value, out var day) && day is >= 1 and <= 7
                 ? day : throw new InvalidOperationException("Factory:WorkingDays 1 (pazartesi) ile 7 (pazar) arasında olmalıdır."))
             .Distinct().Order().ToArray();
-        if (Shifts.Count == 0 || WorkingDays.Length == 0)
-            throw new InvalidOperationException("Factory:Shifts ve Factory:WorkingDays boş olamaz.");
+        if (Shifts.Count == 0) Shifts = DefaultShifts;
+        if (WorkingDays.Length == 0) WorkingDays = DefaultWorkingDays;
         EnsureNoOverlap();
     }
 

@@ -24,7 +24,8 @@ services:
   api:
     build: ./backend
     environment:
-      ConnectionStrings__Default: Host=db;Database=work_orders;Username=app;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable
+      # Havuz, PostgreSQL'in 100 bağlantı sınırının altında kalır; fazla istek hata almaz, sırada bekler.
+      ConnectionStrings__Default: Host=db;Database=work_orders;Username=app;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable;Maximum Pool Size=80
       # Yalnızca ilk açılışta, hiç kullanıcı yokken "admin" hesabının şifresi olur.
       Auth__AdminPassword: ${ADMIN_PASSWORD:?.env dosyasına ADMIN_PASSWORD ekleyin (en az 8 karakter)}
     ports:

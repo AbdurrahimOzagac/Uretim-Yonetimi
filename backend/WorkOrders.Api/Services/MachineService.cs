@@ -133,8 +133,14 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
             var order = runningId is { } orderId ? await db.LockWorkOrderAsync(orderId, ct) : null;
             var machine = await db.LockMachineAsync(id, ct) ?? throw NotFound();
 
-            // Zaten o durumdaysa geçmişe boş bir satır eklenmez.
-            if (machine.Status == status) return await GetAsync(id, ct);
+            var category = status == MachineStatus.Active ? null : request.Category;
+            var previous = await db.MachineStatusChanges.Where(c => c.MachineId == id && c.EndedAt == null)
+                .Select(c => new { c.Category, c.Reason }).SingleOrDefaultAsync(ct);
+            // Hiçbir şey değişmiyorsa geçmişe boş bir satır eklenmez. Duran makinenin nedeni ise düzeltilebilir.
+            var reason = OptionalText.Clean(request.Reason);
+            if (machine.Status == status && (status == MachineStatus.Active ||
+                (previous?.Category == category && (reason is null || reason == previous?.Reason))))
+                return await GetAsync(id, ct);
 
             if (status != MachineStatus.Active && await db.RunningOrderIdAsync(id, ct) is { } current && current != order?.Id)
             {
@@ -147,9 +153,7 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
             var pauses = status != MachineStatus.Active && order?.Status == WorkOrderStatus.InProgress;
             if (pauses) await db.PauseAsync(order!, RunEndReason.MachineStopped, now, ct);
 
-            var category = status == MachineStatus.Active ? null : request.Category;
-            var reason = OptionalText.Clean(request.Reason);
-            Audit(AuditAction.StatusChanged, machine, ("status", machine.Status, status), ("category", null, category),
+            Audit(AuditAction.StatusChanged, machine, ("status", machine.Status, status), ("category", previous?.Category, category),
                 ("reason", null, reason), ("pausedOrder", null, pauses ? order!.Id : null));
             await db.SetMachineStatusAsync(machine, status, category, reason, now, ct);
             await db.SaveChangesAsync(ct);

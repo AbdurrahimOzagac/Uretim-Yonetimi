@@ -73,8 +73,10 @@ const statusSchema = z
 
 export function MachineStatusModal({ machine, onClose }: { machine: Machine; onClose: () => void }) {
   const queryClient = useQueryClient()
-  // Yalnızca geçilebilecek durumlar gösterilir.
-  const options = Object.fromEntries(Object.entries(machineStatusLabels).filter(([status]) => status !== machine.status))
+  // Duran makinenin durumu aynı kalıp yalnızca nedeni değişebilir.
+  const options = machine.status === 'Active'
+    ? { Maintenance: machineStatusLabels.Maintenance, Passive: machineStatusLabels.Passive }
+    : { ...machineStatusLabels, [machine.status]: `${machineStatusLabels[machine.status]} (nedeni değişecek)` }
   const { register, control, handleSubmit, setError, formState } = useForm({
     resolver: zodResolver(statusSchema),
     defaultValues: { status: machine.status === 'Active' ? 'Maintenance' : ('Active' satisfies MachineStatus), category: '', reason: '' },

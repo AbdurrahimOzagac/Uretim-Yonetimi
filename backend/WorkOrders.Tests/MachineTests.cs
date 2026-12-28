@@ -204,6 +204,19 @@ public class MachineTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task StoppedMachine_ReasonCanBeCorrected()
+    {
+        var url = $"/api/machines/{(await CreateAsync()).Id}";
+        await _client.PutAsJsonAsync(url + "/status", new { status = "Maintenance", category = "Breakdown", reason = "Çalışmıyor" });
+        await _client.PutAsJsonAsync(url + "/status", new { status = "Maintenance", category = "Breakdown" }); // değişiklik yok
+        await _client.PutAsJsonAsync(url + "/status", new { status = "Maintenance", category = "Material", reason = "Sac bekliyor" });
+
+        var history = (await _client.GetFromJsonAsync<PagedResult<MachineStatusChangeResponse>>(url + "/status-changes", ApiFixture.Json))!.Items;
+        Assert.Equal([StopCategory.Material, StopCategory.Breakdown, null], history.Select(h => h.Category));
+        Assert.Equal(history[0].StartedAt, history[1].EndedAt);
+    }
+
+    [Fact]
     public async Task StatusSummary_CountsOnlyLast30Days()
     {
         var machine = await CreateAsync();
