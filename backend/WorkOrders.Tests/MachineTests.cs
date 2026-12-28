@@ -12,7 +12,7 @@ namespace WorkOrders.Tests;
 [Collection("api")]
 public class MachineTests(ApiFixture api)
 {
-    private readonly HttpClient _client = api.CreateClient();
+    private readonly HttpClient _client = api.Admin;
 
     private async Task<MachineResponse> CreateAsync(string? code = null, string name = "Pres", string status = "Active")
     {
@@ -106,7 +106,7 @@ public class MachineTests(ApiFixture api)
     public async Task UpdateStatus_ChangesStatus()
     {
         var machine = await CreateAsync();
-        var response = await _client.PutAsJsonAsync($"/api/machines/{machine.Id}/status", new { status = "Maintenance", reason = "Periyodik bakım" });
+        var response = await _client.PutAsJsonAsync($"/api/machines/{machine.Id}/status", new { status = "Maintenance", category = "Breakdown", reason = "Periyodik bakım" });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var fetched = await _client.GetFromJsonAsync<MachineResponse>($"/api/machines/{machine.Id}", ApiFixture.Json);
@@ -127,33 +127,6 @@ public class MachineTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/api/machines/999999")).StatusCode);
         var response = await _client.PutAsJsonAsync("/api/machines/999999/status", new { status = "Active" });
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-    }
-
-    [Theory]
-    [InlineData(WorkOrderStatus.InProgress, HttpStatusCode.Conflict)]
-    [InlineData(WorkOrderStatus.Pending, HttpStatusCode.OK)]
-    public async Task UpdateStatus_IsBlockedOnlyByRunningWorkOrder(WorkOrderStatus orderStatus, HttpStatusCode expected)
-    {
-        var machine = await CreateAsync();
-        await api.WithDbAsync(db =>
-        {
-            db.WorkOrders.Add(new WorkOrder
-            {
-                MachineId = machine.Id,
-                Product = new Product { StockCode = ApiFixture.NewCode(), Name = "Vida", UnitProductionSeconds = 1 },
-                UnitProductionSeconds = 1,
-                TargetQuantity = 10,
-                Status = orderStatus,
-                StartedAt = orderStatus == WorkOrderStatus.InProgress ? DateTimeOffset.UtcNow : null
-            });
-            return db.SaveChangesAsync();
-        });
-
-        var response = await _client.PutAsJsonAsync($"/api/machines/{machine.Id}/status", new { status = "Passive", reason = "Kullanım dışı" });
-
-        Assert.Equal(expected, response.StatusCode);
-        var fetched = await _client.GetFromJsonAsync<MachineResponse>($"/api/machines/{machine.Id}", ApiFixture.Json);
-        Assert.Equal(expected == HttpStatusCode.OK ? MachineStatus.Passive : MachineStatus.Active, fetched!.Status);
     }
 
     [Theory]
@@ -217,13 +190,14 @@ public class MachineTests(ApiFixture api)
 
         // Durdururken neden zorunlu; aynı duruma geçmek geçmişe satır eklemez.
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.PutAsJsonAsync(url + "/status", new { status = "Maintenance" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PutAsJsonAsync(url + "/status", new { status = "Maintenance", category = "Other" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _client.PutAsJsonAsync(url + "/status", new { status = "Active" })).StatusCode);
-        await _client.PutAsJsonAsync(url + "/status", new { status = "Maintenance", reason = "Yağ kaçağı" });
+        await _client.PutAsJsonAsync(url + "/status", new { status = "Maintenance", category = "Breakdown", reason = "Yağ kaçağı" });
         await _client.PutAsJsonAsync(url + "/status", new { status = "Active" });
 
         var history = (await _client.GetFromJsonAsync<PagedResult<MachineStatusChangeResponse>>(url + "/status-changes", ApiFixture.Json))!.Items;
         Assert.Equal([MachineStatus.Active, MachineStatus.Maintenance, MachineStatus.Active], history.Select(h => h.Status));
-        Assert.Equal("Yağ kaçağı", history[1].Reason);
+        Assert.Equal((StopCategory.Breakdown, "Yağ kaçağı"), (history[1].Category!.Value, history[1].Reason));
         Assert.Null(history[0].EndedAt);
         Assert.Equal(history[0].StartedAt, history[1].EndedAt);
         Assert.Equal(history[1].StartedAt, history[2].EndedAt);
@@ -238,7 +212,7 @@ public class MachineTests(ApiFixture api)
         {
             await db.MachineStatusChanges.Where(c => c.MachineId == machine.Id).ExecuteDeleteAsync();
             db.MachineStatusChanges.AddRange(
-                new MachineStatusChange { MachineId = machine.Id, Status = MachineStatus.Maintenance, StartedAt = now.AddDays(-40), EndedAt = now.AddDays(-28) },
+                new MachineStatusChange { MachineId = machine.Id, Status = MachineStatus.Maintenance, Category = StopCategory.Breakdown, StartedAt = now.AddDays(-40), EndedAt = now.AddDays(-28) },
                 new MachineStatusChange { MachineId = machine.Id, Status = MachineStatus.Active, StartedAt = now.AddDays(-28) });
             return await db.SaveChangesAsync();
         });

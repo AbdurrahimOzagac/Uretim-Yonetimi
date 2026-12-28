@@ -7,7 +7,7 @@ using WorkOrders.Api.Entities;
 
 namespace WorkOrders.Api.Services;
 
-public class ProductService(AppDbContext db)
+public class ProductService(AppDbContext db, AuditLog audit)
 {
     private static readonly Expression<Func<Product, ProductResponse>> ToResponse = p => new ProductResponse(
         p.Id, p.StockCode, p.Name, p.Category, p.Unit, p.Description, p.UnitProductionSeconds, p.IsActive, p.CreatedAt);
@@ -55,18 +55,31 @@ public class ProductService(AppDbContext db)
     {
         var product = new Product { StockCode = "", Name = "" };
         Apply(product, request);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         db.Products.Add(product);
         await db.SaveChangesAsync(ct);
+        audit.Add(AuditAction.Created, AuditSubject.Product, product.Id, product.StockCode, ("name", null, product.Name));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return await GetAsync(product.Id, ct);
     }
 
     public async Task<ProductResponse> UpdateAsync(int id, SaveProductRequest request, CancellationToken ct)
     {
         var product = await db.Products.SingleOrDefaultAsync(p => p.Id == id, ct) ?? throw NotFound();
+        var before = Details(product);
         Apply(product, request);
+        audit.Add(AuditAction.Updated, AuditSubject.Product, product.Id, product.StockCode,
+            before.Zip(Details(product), (old, now) => (old.Name, old.Value, now.Value)).ToArray());
         await db.SaveChangesAsync(ct);
         return await GetAsync(id, ct);
     }
+
+    private static (string Name, object? Value)[] Details(Product p) =>
+    [
+        ("stockCode", p.StockCode), ("name", p.Name), ("category", p.Category), ("unit", p.Unit),
+        ("description", p.Description), ("unitProductionSeconds", p.UnitProductionSeconds), ("isActive", p.IsActive)
+    ];
 
     private static void Apply(Product product, SaveProductRequest request)
     {

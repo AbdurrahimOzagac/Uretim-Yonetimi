@@ -10,7 +10,7 @@ namespace WorkOrders.Tests;
 [Collection("api")]
 public class ProductTests(ApiFixture api)
 {
-    private readonly HttpClient _client = api.CreateClient();
+    private readonly HttpClient _client = api.Admin;
 
     private async Task<ProductResponse> CreateAsync(string? stockCode = null)
     {

@@ -7,7 +7,7 @@ using WorkOrders.Api.Entities;
 
 namespace WorkOrders.Api.Services;
 
-public class MachineService(AppDbContext db, FactoryClock clock)
+public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
 {
     private const int MaintenanceWarningDays = 7;
     private const int SummaryDays = 30;
@@ -72,21 +72,43 @@ public class MachineService(AppDbContext db, FactoryClock clock)
             Code = CodeFormat.Normalize(request.Code!), Name = request.Name!.Trim(), Status = request.Status, CreatedAt = now
         };
         ApplyDetails(machine, request);
-        machine.StatusChanges.Add(new MachineStatusChange { Status = request.Status, StartedAt = now });
+        machine.StatusChanges.Add(new MachineStatusChange
+        {
+            Status = request.Status,
+            Category = request.Status switch
+            {
+                MachineStatus.Active => null,
+                MachineStatus.Passive => StopCategory.OutOfUse,
+                _ => StopCategory.Other
+            },
+            StartedAt = now
+        });
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         db.Machines.Add(machine);
         await db.SaveChangesAsync(ct);
+        Audit(AuditAction.Created, machine, ("name", null, machine.Name));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return await GetAsync(machine.Id, ct);
     }
 
     public async Task<MachineResponse> UpdateAsync(int id, SaveMachineRequest request, CancellationToken ct)
     {
         var machine = await db.Machines.SingleOrDefaultAsync(m => m.Id == id, ct) ?? throw NotFound();
+        var before = Details(machine);
         machine.Code = CodeFormat.Normalize(request.Code!);
         machine.Name = request.Name!.Trim();
         ApplyDetails(machine, request);
+        Audit(AuditAction.Updated, machine, before.Zip(Details(machine), (old, now) => (old.Name, old.Value, now.Value)).ToArray());
         await db.SaveChangesAsync(ct);
         return await GetAsync(id, ct);
     }
+
+    private static (string Name, object? Value)[] Details(Machine m) =>
+    [
+        ("code", m.Code), ("name", m.Name), ("type", m.Type), ("location", m.Location), ("model", m.Model),
+        ("serialNumber", m.SerialNumber), ("nextMaintenanceDate", m.NextMaintenanceDate)
+    ];
 
     private static void ApplyDetails(Machine machine, SaveMachineRequest request)
     {
@@ -97,39 +119,48 @@ public class MachineService(AppDbContext db, FactoryClock clock)
         machine.NextMaintenanceDate = request.NextMaintenanceDate;
     }
 
+    /// <summary>Durumu değiştirir. Makine durdurulursa üzerindeki iş de duraklar.</summary>
     public async Task<MachineResponse> UpdateStatusAsync(int id, UpdateMachineStatusRequest request, CancellationToken ct)
     {
         var status = request.Status!.Value;
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        // Makine kilitliyken bu makinede iş emri başlatılamaz. Kilit olmasaydı
-        // "aktif iş yok" dedikten hemen sonra bir iş başlayabilirdi.
-        var machine = await db.LockMachineAsync(id, ct) ?? throw NotFound();
-
-        // Zaten o durumdaysa geçmişe boş bir satır eklenmez.
-        if (machine.Status == status) return await GetAsync(id, ct);
-
-        if (status != MachineStatus.Active &&
-            await db.WorkOrders.AnyAsync(w => w.MachineId == id && w.Status == WorkOrderStatus.InProgress, ct))
+        // Kilit sırası iş emri → makine olduğu için önce çalışan iş bulunur. Tam o arada başka bir iş
+        // başlarsa kilitler bırakılıp yeniden denenir.
+        for (var attempt = 0; attempt < 5; attempt++)
         {
-            throw new ConflictException(
-                "Bu makinede devam eden bir iş emri var. Makine pasife veya bakıma alınmadan önce iş tamamlanmalı ya da iptal edilmelidir.");
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var runningId = status == MachineStatus.Active ? null : await db.RunningOrderIdAsync(id, ct);
+            var order = runningId is { } orderId ? await db.LockWorkOrderAsync(orderId, ct) : null;
+            var machine = await db.LockMachineAsync(id, ct) ?? throw NotFound();
+
+            // Zaten o durumdaysa geçmişe boş bir satır eklenmez.
+            if (machine.Status == status) return await GetAsync(id, ct);
+
+            if (status != MachineStatus.Active && await db.RunningOrderIdAsync(id, ct) is { } current && current != order?.Id)
+            {
+                await transaction.RollbackAsync(ct);
+                db.ChangeTracker.Clear();
+                continue;
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            var pauses = status != MachineStatus.Active && order?.Status == WorkOrderStatus.InProgress;
+            if (pauses) await db.PauseAsync(order!, RunEndReason.MachineStopped, now, ct);
+
+            var category = status == MachineStatus.Active ? null : request.Category;
+            var reason = OptionalText.Clean(request.Reason);
+            Audit(AuditAction.StatusChanged, machine, ("status", machine.Status, status), ("category", null, category),
+                ("reason", null, reason), ("pausedOrder", null, pauses ? order!.Id : null));
+            await db.SetMachineStatusAsync(machine, status, category, reason, now, ct);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return await GetAsync(id, ct);
         }
-
-        var now = DateTimeOffset.UtcNow;
-        await db.MachineStatusChanges
-            .Where(c => c.MachineId == id && c.EndedAt == null)
-            .ExecuteUpdateAsync(c => c.SetProperty(x => x.EndedAt, now), ct);
-
-        machine.Status = status;
-        db.MachineStatusChanges.Add(new MachineStatusChange
-        {
-            MachineId = id, Status = status, Reason = OptionalText.Clean(request.Reason), StartedAt = now
-        });
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return await GetAsync(id, ct);
+        throw new ConflictException("Makinede art arda yeni işler başladı. Lütfen yeniden deneyin.");
     }
+
+    private void Audit(AuditAction action, Machine machine, params (string, object?, object?)[] fields) =>
+        audit.Add(action, AuditSubject.Machine, machine.Id, machine.Code, fields);
 
     public async Task<PagedResult<MachineStatusChangeResponse>> ListStatusChangesAsync(int id, PageQuery query, CancellationToken ct)
     {
@@ -138,7 +169,7 @@ public class MachineService(AppDbContext db, FactoryClock clock)
             .Where(c => c.MachineId == id)
             .OrderByDescending(c => c.Id)
             .ToPagedResultAsync(query,
-                c => new MachineStatusChangeResponse(c.Id, c.Status, c.Reason, c.StartedAt, c.EndedAt), ct);
+                c => new MachineStatusChangeResponse(c.Id, c.Status, c.Category, c.Reason, c.StartedAt, c.EndedAt), ct);
     }
 
     public async Task<MachineStatusSummaryResponse> GetStatusSummaryAsync(int id, CancellationToken ct)

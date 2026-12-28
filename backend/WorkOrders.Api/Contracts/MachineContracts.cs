@@ -58,13 +58,19 @@ public class UpdateMachineStatusRequest : IValidatableObject
     [Required(ErrorMessage = "Durum zorunludur.")]
     public MachineStatus? Status { get; set; }
 
-    [MaxLength(500, ErrorMessage = "Neden en fazla 500 karakter olabilir.")]
+    /// <summary>Makine durdurulurken zorunludur.</summary>
+    public StopCategory? Category { get; set; }
+
+    [MaxLength(500, ErrorMessage = "Açıklama en fazla 500 karakter olabilir.")]
     public string? Reason { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext context)
     {
-        if (Status is not (null or MachineStatus.Active) && string.IsNullOrWhiteSpace(Reason))
-            yield return new ValidationResult("Makine durdurulurken neden yazılmalıdır.", [nameof(Reason)]);
+        if (Status is null or MachineStatus.Active) yield break;
+        if (Category is null)
+            yield return new ValidationResult("Makine durdurulurken neden seçilmelidir.", [nameof(Category)]);
+        if (Category == StopCategory.Other && string.IsNullOrWhiteSpace(Reason))
+            yield return new ValidationResult("\"Diğer\" seçildiğinde açıklama yazılmalıdır.", [nameof(Reason)]);
     }
 }
 
@@ -74,7 +80,7 @@ public record MachineResponse(
     DateTimeOffset CreatedAt);
 
 public record MachineStatusChangeResponse(
-    long Id, MachineStatus Status, string? Reason, DateTimeOffset StartedAt, DateTimeOffset? EndedAt);
+    long Id, MachineStatus Status, StopCategory? Category, string? Reason, DateTimeOffset StartedAt, DateTimeOffset? EndedAt);
 
 /// <summary>Makinenin son günlerde hangi durumda ne kadar kaldığı.</summary>
 public record MachineStatusSummaryResponse(int Days, double ActiveSeconds, double PassiveSeconds, double MaintenanceSeconds);

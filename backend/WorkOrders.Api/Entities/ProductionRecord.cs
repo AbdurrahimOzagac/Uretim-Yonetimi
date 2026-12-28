@@ -22,7 +22,11 @@ public class ProductionRecord
 
     public int ScrapQuantity { get; set; }
     public ScrapReason? ScrapReason { get; set; }
+
+    /// <summary>Girişi yapan hesap. Hesaplardan önceki kayıtlarda boştur, yalnızca elle yazılan ad vardır.</summary>
+    public int? RecordedById { get; set; }
     public string? OperatorName { get; set; }
+
     public DateTimeOffset RecordedAt { get; set; }
 
     /// <summary>Yanlış giriş silinmez, geri alınır; kayıt geçmişte görünür ama toplamlara katılmaz.</summary>

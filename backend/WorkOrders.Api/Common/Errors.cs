@@ -12,6 +12,9 @@ public class NotFoundException(string message) : Exception(message);
 /// <summary>İstek geçerli ama kayıtların şu anki durumuyla çelişiyor: 409.</summary>
 public class ConflictException(string message) : Exception(message);
 
+/// <summary>Yetki var ama bu kayıt için yeterli değil: 403.</summary>
+public class ForbiddenException(string message) : Exception(message);
+
 /// <summary>Tek bir alan geçersiz: 400. Form, hatayı ilgili alanın altında gösterir.</summary>
 public class InvalidFieldException(string field, string message) : Exception(message)
 {
@@ -27,6 +30,7 @@ public class AppExceptionHandler(IProblemDetailsService problemDetails) : IExcep
         {
             InvalidFieldException e => (StatusCodes.Status400BadRequest, "Geçersiz istek", e.Message),
             NotFoundException e => (StatusCodes.Status404NotFound, "Kayıt bulunamadı", e.Message),
+            ForbiddenException e => (StatusCodes.Status403Forbidden, "Yetkiniz yok", e.Message),
             ConflictException e => (StatusCodes.Status409Conflict, "İşlem yapılamadı", e.Message),
             _ => FromDatabaseError(exception)
         };
@@ -57,6 +61,7 @@ public class AppExceptionHandler(IProblemDetailsService problemDetails) : IExcep
         {
             "ix_machines_code" => Conflict("Bu makine kodu zaten kullanılıyor."),
             "ix_products_stock_code" => Conflict("Bu stok kodu zaten kullanılıyor."),
+            "ix_users_normalized_user_name" => Conflict("Bu kullanıcı adı zaten kullanılıyor."),
             "ix_production_records_request_id" => Conflict("Bu istek numarası daha önce kullanılmış."),
             WorkOrderConfiguration.OneActivePerMachineIndex => Conflict("Bu makinede zaten devam eden bir iş emri var."),
             "fk_work_orders_machines_machine_id" => Invalid("Seçilen makine bulunamadı."),

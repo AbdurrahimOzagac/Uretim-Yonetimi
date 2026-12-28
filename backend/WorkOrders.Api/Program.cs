@@ -19,6 +19,9 @@ builder.Services.AddDbContextPool<AppDbContext>(options => options
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<FactoryClock>();
+builder.Services.AddAppAuthentication(builder.Configuration);
+builder.Services.AddScoped<AuditLog>();
+builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<MachineService>();
 builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<WorkOrderService>();
@@ -34,7 +37,17 @@ builder.Services.AddControllers().AddJsonOptions(options =>
 builder.Services.AddOpenApi();
 
 // Tüm hatalar aynı standart JSON biçiminde (RFC 9457 ProblemDetails) döner.
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+{
+    var problem = context.ProblemDetails;
+    if (problem.Detail is not null) return;
+    problem.Detail = problem.Status switch
+    {
+        StatusCodes.Status401Unauthorized => "Devam etmek için giriş yapın.",
+        StatusCodes.Status403Forbidden => "Bu işlem için yetkiniz yok.",
+        _ => null
+    };
+});
 builder.Services.AddExceptionHandler<AppExceptionHandler>();
 
 builder.Services.AddHealthChecks()
@@ -49,16 +62,19 @@ await using (var scope = app.Services.CreateAsyncScope())
     // Dolu tabloya sütun veya index eklemek, normal sorguların 30 saniyelik sınırını aşabilir.
     database.SetCommandTimeout(TimeSpan.FromMinutes(30));
     await database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<UserService>().EnsureFirstAdminAsync();
 }
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapOpenApi("/api/openapi/{documentName}.json");
 app.MapControllers();
 
 // live: uygulama ayakta mı?   ready: veritabanına da ulaşabiliyor mu?
-app.MapHealthChecks("/api/health/live", new HealthCheckOptions { Predicate = _ => false });
-app.MapHealthChecks("/api/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
+app.MapHealthChecks("/api/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/api/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
 
 app.Run();

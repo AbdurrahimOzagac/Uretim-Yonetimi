@@ -10,8 +10,8 @@ public static class SearchText
     public const string Escape = @"\";
 
     /// <summary>search_text sütununu üreten SQL.</summary>
-    public static string ColumnSql(string codeColumn) =>
-        $"lower(translate({codeColumn} || ' ' || name, 'İIı', 'iii'))";
+    public static string ColumnSql(string codeColumn, string nameColumn = "name") =>
+        $"lower(translate({codeColumn} || ' ' || {nameColumn}, 'İIı', 'iii'))";
 
     /// <summary>"İçinde geçen" deseni. Kullanıcının yazdığı % ve _ joker değil, düz metin sayılır.</summary>
     public static string Contains(string text)

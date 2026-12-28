@@ -18,6 +18,18 @@ public enum MachineType
     Other
 }
 
+/// <summary>Makinenin neden durduğu; duruş raporu buna göre gruplanır.</summary>
+public enum StopCategory
+{
+    Breakdown,
+    PlannedMaintenance,
+    Setup,
+    Material,
+    NoStaff,
+    OutOfUse,
+    Other
+}
+
 public class Machine
 {
     public int Id { get; set; }
@@ -46,6 +58,10 @@ public class MachineStatusChange
     public long Id { get; set; }
     public int MachineId { get; set; }
     public MachineStatus Status { get; set; }
+
+    /// <summary>Makine çalışır durumda değilse doludur.</summary>
+    public StopCategory? Category { get; set; }
+
     public string? Reason { get; set; }
     public DateTimeOffset StartedAt { get; set; }
     public DateTimeOffset? EndedAt { get; set; }

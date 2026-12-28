@@ -26,15 +26,17 @@ public class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrder>
             t.HasCheckConstraint("ck_work_orders_produced_quantity",
                 "produced_quantity BETWEEN 0 AND target_quantity");
 
-            // Hedefe ulaşan iş tamamlanmıştır, tamamlanan iş hedefe ulaşmıştır.
+            // Tamamlanan iş ya hedefe ulaşmıştır ya da nedeni yazılarak eksik kapatılmıştır.
             t.HasCheckConstraint("ck_work_orders_completed_at_target",
-                "(status = 'Completed') = (produced_quantity = target_quantity)");
+                "(status = 'Completed') = (produced_quantity = target_quantity OR short_close_reason IS NOT NULL)");
+
+            t.HasCheckConstraint("ck_work_orders_short_close",
+                "short_close_reason IS NULL OR (btrim(short_close_reason) <> '' AND produced_quantity > 0)");
 
             // Tarihler ve üretim miktarı durumla çelişemez.
             t.HasCheckConstraint("ck_work_orders_lifecycle",
                 """
-                (status <> 'Pending' OR (started_at IS NULL AND produced_quantity = 0))
-                AND (status NOT IN ('InProgress', 'Completed') OR started_at IS NOT NULL)
+                (status NOT IN ('InProgress', 'Completed') OR started_at IS NOT NULL)
                 AND (produced_quantity = 0 OR started_at IS NOT NULL)
                 AND (status = 'Completed') = (completed_at IS NOT NULL)
                 AND (status = 'Cancelled') = (cancelled_at IS NOT NULL)
@@ -44,12 +46,16 @@ public class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrder>
         builder.Property(w => w.Status).HasConversion<string>().HasMaxLength(20);
         builder.Property(w => w.Priority).HasConversion<string>().HasMaxLength(20);
         builder.Property(w => w.Note).HasMaxLength(1000);
+        builder.Property(w => w.ShortCloseReason).HasMaxLength(500);
         builder.Property(w => w.UnitProductionSeconds).HasPrecision(10, 2);
         builder.Property(w => w.CreatedAt).HasDefaultValueSql("now()");
 
         // Restrict: iş emri olan makine veya ürün silinemez, geçmiş kaybolmaz.
         builder.HasOne(w => w.Machine).WithMany().HasForeignKey(w => w.MachineId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(w => w.Product).WithMany().HasForeignKey(w => w.ProductId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(w => w.AssignedTo).WithMany().HasForeignKey(w => w.AssignedToId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(w => w.CreatedBy).WithMany().HasForeignKey(w => w.CreatedById).OnDelete(DeleteBehavior.Restrict);
 
         // Yalnızca devam eden işleri kapsar: bir makinede en fazla bir tane olabilir.
         builder.HasIndex(w => w.MachineId, OneActivePerMachineIndex)
@@ -64,5 +70,7 @@ public class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrder>
         builder.HasIndex(w => new { w.Status, w.Id }).IsDescending(false, true);
         builder.HasIndex(w => new { w.MachineId, w.Id }).IsDescending(false, true);
         builder.HasIndex(w => new { w.ProductId, w.Id }).IsDescending(false, true);
+        builder.HasIndex(w => new { w.AssignedToId, w.Id }).IsDescending(false, true).HasFilter("assigned_to_id IS NOT NULL");
+        builder.HasIndex(w => new { w.CreatedById, w.Id }).IsDescending(false, true).HasFilter("created_by_id IS NOT NULL");
     }
 }

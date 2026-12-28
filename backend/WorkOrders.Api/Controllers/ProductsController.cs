@@ -6,6 +6,7 @@ using WorkOrders.Api.Services;
 namespace WorkOrders.Api.Controllers;
 
 [ApiController]
+[RequirePermission(Permission.View)]
 [Route("api/products")]
 public class ProductsController(ProductService products) : ControllerBase
 {
@@ -22,6 +23,7 @@ public class ProductsController(ProductService products) : ControllerBase
     public Task<ProductResponse> Get(int id, CancellationToken ct) => products.GetAsync(id, ct);
 
     [HttpPost]
+    [RequirePermission(Permission.Plan)]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ProductResponse>> Create(SaveProductRequest request, CancellationToken ct)
@@ -31,6 +33,7 @@ public class ProductsController(ProductService products) : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [RequirePermission(Permission.Plan)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

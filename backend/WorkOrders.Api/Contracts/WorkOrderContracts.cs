@@ -23,6 +23,12 @@ public class WorkOrderQuery : PageQuery
 
     /// <summary>true ise yalnızca termini geçmiş açık işler.</summary>
     public bool Overdue { get; set; }
+
+    /// <summary>true ise yalnızca bana atanan işler.</summary>
+    public bool AssignedToMe { get; set; }
+
+    /// <summary>true ise yalnızca benim açtığım işler.</summary>
+    public bool CreatedByMe { get; set; }
 }
 
 /// <summary>Açık işte sonradan da değiştirilebilen planlama bilgileri.</summary>
@@ -62,9 +68,6 @@ public class AddProductionRequest : IValidatableObject
 
     public ScrapReason? ScrapReason { get; set; }
 
-    [MaxLength(100, ErrorMessage = "Operatör adı en fazla 100 karakter olabilir.")]
-    public string? OperatorName { get; set; }
-
     /// <summary>İsteğe bağlı. Bağlantı kopup aynı istek tekrar gönderilirse çift kaydı önler.</summary>
     public Guid? RequestId { get; set; }
 
@@ -77,14 +80,39 @@ public class AddProductionRequest : IValidatableObject
     }
 }
 
+public class ReportFaultRequest
+{
+    [Required(ErrorMessage = "Arızayı kısaca yazın.")]
+    [MaxLength(500, ErrorMessage = "Açıklama en fazla 500 karakter olabilir.")]
+    public string? Note { get; set; }
+}
+
+public class ShortCloseRequest
+{
+    [Required(ErrorMessage = "Eksik kapatma nedeni yazılmalıdır.")]
+    [MaxLength(500, ErrorMessage = "Neden en fazla 500 karakter olabilir.")]
+    public string? Reason { get; set; }
+}
+
+public class AssignRequest
+{
+    /// <summary>Boşsa atama kaldırılır.</summary>
+    public int? UserId { get; set; }
+}
+
+/// <param name="IsPaused">Bekleyen iş daha önce başlamışsa true: listede "Duraklatıldı" görünür.</param>
 public record WorkOrderResponse(
     long Id,
     int MachineId, string MachineCode, string MachineName,
     int ProductId, string ProductStockCode, string ProductName, ProductUnit ProductUnit, decimal UnitProductionSeconds,
     WorkOrderPriority Priority, DateOnly? DueDate, bool IsOverdue, string? Note,
-    int TargetQuantity, int ProducedQuantity, long ScrapQuantity, WorkOrderStatus Status,
+    int TargetQuantity, int ProducedQuantity, long ScrapQuantity, WorkOrderStatus Status, bool IsPaused,
+    string? ShortCloseReason, int? AssignedToId, string? AssignedToName, string? CreatedByName,
     DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, DateTimeOffset? CancelledAt);
 
+public record WorkOrderRunResponse(long Id, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, RunEndReason? EndReason);
+
+/// <param name="CanVoid">İsteği yapan kişi bu kaydı şu anda geri alabilir mi?</param>
 public record ProductionRecordResponse(
     long Id, int Quantity, int ScrapQuantity, ScrapReason? ScrapReason, string? OperatorName,
-    DateTimeOffset RecordedAt, DateTimeOffset? VoidedAt);
+    DateTimeOffset RecordedAt, DateTimeOffset? VoidedAt, bool CanVoid);

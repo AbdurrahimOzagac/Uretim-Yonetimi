@@ -22,6 +22,8 @@ services:
     build: ./backend
     environment:
       ConnectionStrings__Default: Host=db;Database=work_orders;Username=app;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable
+      # Yalnızca ilk açılışta, hiç kullanıcı yokken "admin" hesabının şifresi olur.
+      Auth__AdminPassword: ${ADMIN_PASSWORD:?.env dosyasına ADMIN_PASSWORD ekleyin (en az 8 karakter)}
     ports:
       - "127.0.0.1:5080:8080"
     depends_on:

@@ -30,6 +30,13 @@ public class WorkOrder
     public DateOnly? DueDate { get; set; }
     public string? Note { get; set; }
 
+    /// <summary>İşi yapması beklenen operatör. Yalnızca yönlendirir, başkasını engellemez.</summary>
+    public int? AssignedToId { get; set; }
+    public User? AssignedTo { get; set; }
+
+    public int? CreatedById { get; set; }
+    public User? CreatedBy { get; set; }
+
     /// <summary>Oluşturulduğu andaki birim süre; ürün sonradan değişse de bu işin planı değişmez.</summary>
     public decimal UnitProductionSeconds { get; set; }
 
@@ -47,7 +54,12 @@ public class WorkOrder
     public WorkOrderStatus Status { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>İlk başlama anı. Bekleyen işte doluysa iş duraklatılmıştır.</summary>
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
     public DateTimeOffset? CancelledAt { get; set; }
+
+    /// <summary>İş hedefe ulaşmadan kapatıldıysa nedeni.</summary>
+    public string? ShortCloseReason { get; set; }
 }

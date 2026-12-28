@@ -8,6 +8,7 @@ namespace WorkOrders.Api.Controllers;
 // Controller yalnızca HTTP ile ilgilenir; iş kuralları MachineService içindedir.
 // [ApiController], geçersiz isteği metoda hiç girmeden 400 ile reddeder.
 [ApiController]
+[RequirePermission(Permission.View)]
 [Route("api/machines")]
 public class MachinesController(MachineService machines) : ControllerBase
 {
@@ -21,6 +22,7 @@ public class MachinesController(MachineService machines) : ControllerBase
     public Task<MachineResponse> Get(int id, CancellationToken ct) => machines.GetAsync(id, ct);
 
     [HttpPost]
+    [RequirePermission(Permission.ManageMachines)]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<MachineResponse>> Create(CreateMachineRequest request, CancellationToken ct)
@@ -30,6 +32,7 @@ public class MachinesController(MachineService machines) : ControllerBase
     }
 
     [HttpPut("{id:int}/status")]
+    [RequirePermission(Permission.StopMachines)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -37,6 +40,7 @@ public class MachinesController(MachineService machines) : ControllerBase
         machines.UpdateStatusAsync(id, request, ct);
 
     [HttpPut("{id:int}")]
+    [RequirePermission(Permission.ManageMachines)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

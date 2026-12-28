@@ -11,7 +11,7 @@ namespace WorkOrders.Tests;
 [Collection("api")]
 public class WorkOrderTests(ApiFixture api)
 {
-    private readonly HttpClient _client = api.CreateClient();
+    private readonly HttpClient _client = api.Admin;
 
     private async Task<MachineResponse> CreateMachineAsync(string status = "Active", string name = "Pres") =>
         await (await _client.PostAsJsonAsync("/api/machines", new { code = ApiFixture.NewCode("M"), name, status }))
@@ -214,15 +214,20 @@ public class WorkOrderTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task StartAndMaintenance_Concurrently_NeverBothSucceed()
+    public async Task StartAndMaintenance_Concurrently_NeverLeaveOrderRunning()
     {
         for (var i = 0; i < 15; i++)
         {
             var order = await CreateOrderAsync();
             var start = StartAsync(order.Id);
-            var maintenance = _client.PutAsJsonAsync($"/api/machines/{order.MachineId}/status", new { status = "Maintenance", reason = "Periyodik bakım" });
-            var codes = (await Task.WhenAll(start, maintenance)).Select(r => r.StatusCode).Order().ToArray();
-            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], codes);
+            var maintenance = _client.PutAsJsonAsync($"/api/machines/{order.MachineId}/status",
+                new { status = "Maintenance", category = "PlannedMaintenance" });
+            var responses = await Task.WhenAll(start, maintenance);
+
+            // Durdurma her zaman kazanır: iş ya hiç başlamaz ya da başladıktan sonra duraklar.
+            Assert.Equal(HttpStatusCode.OK, responses[1].StatusCode);
+            Assert.Equal(WorkOrderStatus.Pending, (await GetAsync(order.Id)).Status);
+            Assert.False(await api.WithDbAsync(db => db.WorkOrderRuns.AnyAsync(r => r.WorkOrderId == order.Id && r.EndedAt == null)));
         }
     }
 
@@ -359,7 +364,7 @@ public class WorkOrderTests(ApiFixture api)
     {
         var order = await CreateStartedOrderAsync(target: 100);
 
-        var first = await (await ReportAsync(order.Id, new { quantity = 95, scrapQuantity = 5, scrapReason = "Setup", operatorName = " Ayşe " }))
+        var first = await (await ReportAsync(order.Id, new { quantity = 95, scrapQuantity = 5, scrapReason = "Setup", operatorName = "Başkası" }))
             .ReadAsync<WorkOrderResponse>();
         Assert.Equal((95, 5L, WorkOrderStatus.InProgress), (first.ProducedQuantity, first.ScrapQuantity, first.Status));
 
@@ -369,7 +374,8 @@ public class WorkOrderTests(ApiFixture api)
         Assert.Equal((100, 8L, WorkOrderStatus.Completed), (done.ProducedQuantity, done.ScrapQuantity, done.Status));
 
         var records = await RecordsAsync(order.Id);
-        Assert.Equal((5, ScrapReason.Setup, "Ayşe"), (records[2].ScrapQuantity, records[2].ScrapReason!.Value, records[2].OperatorName));
+        // Ad istekten değil, giriş yapan hesaptan gelir.
+        Assert.Equal((5, ScrapReason.Setup, "Yönetici"), (records[2].ScrapQuantity, records[2].ScrapReason!.Value, records[2].OperatorName));
     }
 
     [Fact]
@@ -407,14 +413,18 @@ public class WorkOrderTests(ApiFixture api)
         Assert.Equal((10, 0L), (current.ProducedQuantity, current.ScrapQuantity));
         Assert.NotNull((await RecordsAsync(order.Id))[1].VoidedAt);
 
-        // Başka işin kaydı bu adresle geri alınamaz; biten işte geri alma kapalıdır.
+        // Başka işin kaydı bu adresle geri alınamaz.
         var other = await CreateStartedOrderAsync();
         var kept = (await RecordsAsync(order.Id))[0].Id;
         Assert.Equal(HttpStatusCode.NotFound,
             (await _client.PostAsync($"/api/work-orders/{other.Id}/production-records/{kept}/void", null)).StatusCode);
+
+        // Biten işin sağlam üretimi geri alınırsa iş duraklatılmış olarak yeniden açılır.
         await ReportAsync(order.Id, new { quantity = 90 });
-        Assert.Equal(HttpStatusCode.Conflict,
-            (await _client.PostAsync($"/api/work-orders/{order.Id}/production-records/{kept}/void", null)).StatusCode);
+        var reopened = await (await _client.PostAsync($"/api/work-orders/{order.Id}/production-records/{kept}/void", null))
+            .ReadAsync<WorkOrderResponse>();
+        Assert.Equal((WorkOrderStatus.Pending, true, 90), (reopened.Status, reopened.IsPaused, reopened.ProducedQuantity));
+        Assert.Null(reopened.CompletedAt);
     }
 
     [Fact]
