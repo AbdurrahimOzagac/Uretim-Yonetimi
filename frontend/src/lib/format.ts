@@ -88,7 +88,11 @@ export function dayFromToday(offset = 0) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
+const timeFormat = new Intl.DateTimeFormat('tr-TR', { timeStyle: 'short' })
+export const formatTime = (value: string) => timeFormat.format(new Date(value))
+
 const rateFormat = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 })
+export const formatDecimal = (value: number) => rateFormat.format(value)
 export const formatRate = (part: number, whole: number) => `%${rateFormat.format(whole > 0 ? (part / whole) * 100 : 0)}`
 
 /** 0–1 arası oran; hesaplanamıyorsa çizgi. */

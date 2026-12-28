@@ -30,6 +30,16 @@ builder.Services.AddScoped<ProductCategoryService>();
 builder.Services.AddScoped<WorkOrderService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<ReportService>();
+builder.Services.AddScoped<LiveService>();
+
+// Makinelerdeki IoT cihazları. MQTT sunucusu tanımlanmadıysa dinleyici hiç başlamaz.
+builder.Services.AddSingleton<DeviceConnection>();
+builder.Services.AddSingleton<DeviceReadingService>();
+if (builder.Configuration.GetSection("Mqtt").Get<MqttSettings>() is { Host.Length: > 0 } mqtt)
+{
+    builder.Services.AddSingleton(mqtt);
+    builder.Services.AddHostedService<DeviceReceiver>();
+}
 
 builder.Services.AddControllers().AddJsonOptions(options =>
 {

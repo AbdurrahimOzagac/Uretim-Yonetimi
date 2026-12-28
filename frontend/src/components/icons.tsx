@@ -1,5 +1,6 @@
 const paths = {
   dashboard: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z',
+  live: 'M3 12h4l3-8 4 16 3-8h4',
   tasks: 'M9 6h12M9 12h12M9 18h12M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17',
   orders: 'M9 4H6a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-3M9 3h6v4H9zM9 12h6M9 16h4',
   machines: 'M3 21V10l6 4v-4l6 4V4h6v17zM8 17h.01M12 17h.01M16 17h.01',

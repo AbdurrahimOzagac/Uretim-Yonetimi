@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Metrics, Report } from '../api/types.ts'
-import { formatDay, formatHours, formatNumber, formatPercent, formatRate, formatShortDay, scrapReasonLabels, stopCategoryLabels } from '../lib/format.ts'
+import { formatDate, formatDay, formatDecimal, formatHours, formatNumber, formatPercent, formatRate, formatShortDay, formatTime, scrapReasonLabels, stopCategoryLabels } from '../lib/format.ts'
 import { Card, Table } from './ui.tsx'
 
 // Seri renkleri renk körlüğüne göre doğrulandı; anlamları bütün ekranlarda aynıdır.
@@ -215,6 +215,32 @@ export function MachineOutputChart({ machines }: { machines: Report['machines'] 
   return (
     <ChartCard title="Makine bazlı üretim" text="En çok üreten 10 makine, sağlam adet">
       <BarList color={good} rows={top.map((m) => ({ label: `${m.code} · ${m.name}`, value: m.metrics.quantity, text: formatNumber(m.metrics.quantity) }))} />
+    </ChartCard>
+  )
+}
+
+type Reading = { at: string; value: number | null }
+
+/** Cihaz ölçümünün son 24 saati. Veri gelmeyen aralıkta çizgi kopar; oraya tahmin çizilmez. */
+export function ReadingChart({ title, unit, readings }: { title: string; unit: string; readings: Reading[] }) {
+  const known = readings.filter((r) => r.value !== null)
+  const text = (value: number) => `${formatDecimal(value)} ${unit}`
+  return (
+    <ChartCard title={title} text={`${unit}, beş dakikalık ortalama`}>
+      {known.length === 0 ? <p className="py-10 text-center text-sm text-slate-500">Son 24 saatte ölçüm yok.</p> : (
+        <>
+          <ResponsiveContainer width="100%" height={220}>
+            <LineChart data={readings} margin={{ right: 12 }} accessibilityLayer>
+              <CartesianGrid vertical={false} stroke="#e2e8f0" />
+              <XAxis dataKey="at" tickFormatter={formatTime} minTickGap={48} {...axis} />
+              <YAxis domain={[0, 'auto']} width={40} {...axis} />
+              <Tooltip {...tooltip} labelFormatter={(at) => formatDate(String(at))} formatter={(value) => [text(Number(value)), title]} />
+              <Line dataKey="value" stroke={good} strokeWidth={2} dot={known.length < 4 && { r: 3 }} activeDot={{ r: 5, stroke: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+          <DataTable headers={['Zaman', title]} rows={known.map((r) => [formatDate(r.at), text(r.value!)])} />
+        </>
+      )}
     </ChartCard>
   )
 }

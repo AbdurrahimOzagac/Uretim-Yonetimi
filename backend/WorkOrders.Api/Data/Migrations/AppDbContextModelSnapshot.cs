@@ -316,6 +316,59 @@ namespace WorkOrders.Api.Data.Migrations
                     b.ToTable("audit_entries", (string)null);
                 });
 
+            modelBuilder.Entity("WorkOrders.Api.Entities.DeviceReading", b =>
+                {
+                    b.Property<int>("MachineId")
+                        .HasColumnType("integer")
+                        .HasColumnName("machine_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<long>("Counter")
+                        .HasColumnType("bigint")
+                        .HasColumnName("counter");
+
+                    b.Property<float>("Current")
+                        .HasColumnType("real")
+                        .HasColumnName("current");
+
+                    b.Property<string>("DeviceId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("device_id");
+
+                    b.Property<string>("FaultCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("fault_code");
+
+                    b.Property<short>("State")
+                        .HasColumnType("smallint")
+                        .HasColumnName("state");
+
+                    b.Property<float>("Temperature")
+                        .HasColumnType("real")
+                        .HasColumnName("temperature");
+
+                    b.HasKey("MachineId", "At")
+                        .HasName("pk_device_readings");
+
+                    b.HasIndex("At")
+                        .HasDatabaseName("ix_device_readings_at");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("At"), "brin");
+
+                    b.ToTable("device_readings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_device_readings_counter", "counter >= 0");
+
+                            t.HasCheckConstraint("ck_device_readings_state", "state IN (0, 1, 2)");
+                        });
+                });
+
             modelBuilder.Entity("WorkOrders.Api.Entities.FactorySettings", b =>
                 {
                     b.Property<int>("Id")
@@ -362,6 +415,11 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
+
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("device_id");
 
                     b.Property<string>("Location")
                         .HasMaxLength(100)
@@ -412,6 +470,10 @@ namespace WorkOrders.Api.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_machines_code");
 
+                    b.HasIndex("DeviceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_machines_device_id");
+
                     b.HasIndex("TypeId")
                         .HasDatabaseName("ix_machines_type_id");
 
@@ -421,6 +483,55 @@ namespace WorkOrders.Api.Data.Migrations
 
                             t.HasCheckConstraint("ck_machines_status", "status IN ('Active', 'Passive', 'Maintenance')");
                         });
+                });
+
+            modelBuilder.Entity("WorkOrders.Api.Entities.MachineLive", b =>
+                {
+                    b.Property<int>("MachineId")
+                        .HasColumnType("integer")
+                        .HasColumnName("machine_id");
+
+                    b.Property<DateTimeOffset?>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<bool>("ClockError")
+                        .HasColumnType("boolean")
+                        .HasColumnName("clock_error");
+
+                    b.Property<long?>("Counter")
+                        .HasColumnType("bigint")
+                        .HasColumnName("counter");
+
+                    b.Property<float?>("Current")
+                        .HasColumnType("real")
+                        .HasColumnName("current");
+
+                    b.Property<string>("FaultCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("fault_code");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<short?>("State")
+                        .HasColumnType("smallint")
+                        .HasColumnName("state");
+
+                    b.Property<DateTimeOffset?>("StateSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("state_since");
+
+                    b.Property<float?>("Temperature")
+                        .HasColumnType("real")
+                        .HasColumnName("temperature");
+
+                    b.HasKey("MachineId")
+                        .HasName("pk_machine_live");
+
+                    b.ToTable("machine_live", (string)null);
                 });
 
             modelBuilder.Entity("WorkOrders.Api.Entities.MachineStatusChange", b =>
@@ -1201,6 +1312,16 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasConstraintName("fk_user_tokens_users_user_id");
                 });
 
+            modelBuilder.Entity("WorkOrders.Api.Entities.DeviceReading", b =>
+                {
+                    b.HasOne("WorkOrders.Api.Entities.Machine", null)
+                        .WithMany()
+                        .HasForeignKey("MachineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_device_readings_machines_machine_id");
+                });
+
             modelBuilder.Entity("WorkOrders.Api.Entities.Machine", b =>
                 {
                     b.HasOne("WorkOrders.Api.Entities.MachineType", "Type")
@@ -1210,6 +1331,16 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasConstraintName("fk_machines_machine_types_type_id");
 
                     b.Navigation("Type");
+                });
+
+            modelBuilder.Entity("WorkOrders.Api.Entities.MachineLive", b =>
+                {
+                    b.HasOne("WorkOrders.Api.Entities.Machine", null)
+                        .WithOne()
+                        .HasForeignKey("WorkOrders.Api.Entities.MachineLive", "MachineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_machine_live_machines_machine_id");
                 });
 
             modelBuilder.Entity("WorkOrders.Api.Entities.MachineStatusChange", b =>

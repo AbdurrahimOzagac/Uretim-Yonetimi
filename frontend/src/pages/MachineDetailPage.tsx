@@ -52,6 +52,9 @@ function Detail({ machine }: { machine: Machine }) {
               'Marka / model': machine.model,
               'Seri no': machine.serialNumber,
               'Sonraki bakım': <DateWarning date={machine.nextMaintenanceDate} warning={machine.maintenanceDue && 'Bakım zamanı'} />,
+              'IoT cihazı': machine.deviceId && (
+                <Link to={`/live/${machine.id}`} className="text-blue-700 underline underline-offset-2">{machine.deviceId} · canlı izle</Link>
+              ),
               'Üzerindeki iş': machine.runningWorkOrderId && (
                 <Link to={`/work-orders/${machine.runningWorkOrderId}`} className="text-blue-700 underline underline-offset-2">
                   #{machine.runningWorkOrderId}

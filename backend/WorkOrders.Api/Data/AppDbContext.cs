@@ -21,6 +21,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ProductionDaily> ProductionDaily => Set<ProductionDaily>();
     public DbSet<ScrapDaily> ScrapDaily => Set<ScrapDaily>();
     public DbSet<MachineTimeDaily> MachineTimeDaily => Set<MachineTimeDaily>();
+    public DbSet<DeviceReading> DeviceReadings => Set<DeviceReading>();
+    public DbSet<MachineLive> MachineLive => Set<MachineLive>();
     public DbSet<Shift> Shifts => Set<Shift>();
     public DbSet<FactorySettings> FactorySettings => Set<FactorySettings>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();

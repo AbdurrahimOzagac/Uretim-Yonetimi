@@ -46,6 +46,10 @@ public class SaveMachineRequest
 
     [DateInRange]
     public DateOnly? NextMaintenanceDate { get; set; }
+
+    [MaxLength(50, ErrorMessage = "Cihaz numarası en fazla 50 karakter olabilir.")]
+    [RegularExpression(CodeFormat.Pattern, ErrorMessage = CodeFormat.Message)]
+    public string? DeviceId { get; set; }
 }
 
 public class CreateMachineRequest : SaveMachineRequest
@@ -77,7 +81,7 @@ public class UpdateMachineStatusRequest : IValidatableObject
 public record MachineResponse(
     int Id, string Code, string Name, int? TypeId, string? Type, string? Location, string? Model, string? SerialNumber,
     MachineStatus Status, DateOnly? NextMaintenanceDate, bool MaintenanceDue, long? RunningWorkOrderId,
-    DateTimeOffset CreatedAt);
+    string? DeviceId, DateTimeOffset CreatedAt);
 
 public record MachineStatusChangeResponse(
     long Id, MachineStatus Status, StopCategory? Category, string? Reason, DateTimeOffset StartedAt, DateTimeOffset? EndedAt);

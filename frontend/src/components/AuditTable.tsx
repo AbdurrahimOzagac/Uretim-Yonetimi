@@ -10,7 +10,7 @@ const fieldLabels: Record<string, string> = {
   priority: 'Öncelik', dueDate: 'Termin', note: 'Not', product: 'Ürün', target: 'Hedef', produced: 'Üretilen', reason: 'Açıklama',
   machine: 'Makine', assignedTo: 'Operatör', operator: 'Girişi yapan', quantity: 'Sağlam', scrap: 'Fire', status: 'Durum', category: 'Neden',
   pausedOrder: 'Duraklatılan iş', code: 'Kod', stockCode: 'Stok kodu', name: 'Ad', type: 'Tip', location: 'Konum', model: 'Marka / model',
-  serialNumber: 'Seri no', nextMaintenanceDate: 'Sonraki bakım', unit: 'Birim', description: 'Açıklama', isActive: 'Kullanımda',
+  serialNumber: 'Seri no', nextMaintenanceDate: 'Sonraki bakım', deviceId: 'IoT cihazı', unit: 'Birim', description: 'Açıklama', isActive: 'Kullanımda',
   unitProductionSeconds: 'Birim süre (sn)', fullName: 'Ad soyad', roles: 'Roller',
 }
 

@@ -6,7 +6,7 @@ import { api } from '../api/client.ts'
 import type { Machine, MachineStatus } from '../api/types.ts'
 import { toOptions, useDefinitions } from '../lib/definitions.ts'
 import { machineStatusLabels, stopCategoryLabels } from '../lib/format.ts'
-import { codeField, nameField, optionalDay, optionalId, optionalText, showServerError } from '../lib/forms.ts'
+import { codeField, nameField, optionalCode, optionalDay, optionalId, optionalText, showServerError } from '../lib/forms.ts'
 import { ErrorMessage, FormActions, Modal, QueryView, SelectField, TextAreaField, TextField } from './ui.tsx'
 
 const machineSchema = z.object({
@@ -17,6 +17,7 @@ const machineSchema = z.object({
   model: optionalText(200),
   serialNumber: optionalText(100),
   nextMaintenanceDate: optionalDay,
+  deviceId: optionalCode,
 })
 
 type MachineModalProps = { machine: Machine | null; onClose: () => void }
@@ -43,6 +44,7 @@ function MachineForm({ machine, types, onClose }: MachineModalProps & { types: M
       model: machine?.model ?? '',
       serialNumber: machine?.serialNumber ?? '',
       nextMaintenanceDate: machine?.nextMaintenanceDate ?? '',
+      deviceId: machine?.deviceId ?? '',
     },
   })
   const { errors } = formState
@@ -54,7 +56,7 @@ function MachineForm({ machine, types, onClose }: MachineModalProps & { types: M
       void queryClient.invalidateQueries()
       onClose()
     } catch (error) {
-      showServerError(error, ['code', 'name', 'typeId', 'location', 'model', 'serialNumber', 'nextMaintenanceDate'], setError)
+      showServerError(error, ['code', 'name', 'typeId', 'location', 'model', 'serialNumber', 'nextMaintenanceDate', 'deviceId'], setError)
     }
   })
 
@@ -71,6 +73,7 @@ function MachineForm({ machine, types, onClose }: MachineModalProps & { types: M
           <TextField label="Seri no" error={errors.serialNumber?.message} {...register('serialNumber')} />
           <TextField label="Sonraki bakım" type="date" error={errors.nextMaintenanceDate?.message} {...register('nextMaintenanceDate')} />
         </div>
+        <TextField label="IoT cihaz no" placeholder="D-0001" hint="Makineye takılı cihazın üzerinde yazar. Cihaz yoksa boş bırakın." error={errors.deviceId?.message} {...register('deviceId')} />
         {errors.root && <ErrorMessage message={errors.root.message!} />}
         <FormActions pending={formState.isSubmitting} submitLabel={machine ? 'Kaydet' : 'Ekle'} onClose={onClose} />
       </form>

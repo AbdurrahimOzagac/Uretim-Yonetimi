@@ -20,12 +20,14 @@ public class MachineConfiguration : IEntityTypeConfiguration<Machine>
         builder.Property(m => m.Location).HasMaxLength(100);
         builder.Property(m => m.Model).HasMaxLength(200);
         builder.Property(m => m.SerialNumber).HasMaxLength(100);
+        builder.Property(m => m.DeviceId).HasMaxLength(50);
         builder.Property(m => m.Status).HasConversion<string>().HasMaxLength(20);
         builder.Property(m => m.CreatedAt).HasDefaultValueSql("now()");
 
         builder.Property(m => m.SearchText).HasComputedColumnSql(SearchText.ColumnSql("code"), stored: true);
 
         builder.HasIndex(m => m.Code).IsUnique();
+        builder.HasIndex(m => m.DeviceId).IsUnique();
         builder.HasOne(m => m.Type).WithMany().HasForeignKey(m => m.TypeId).OnDelete(DeleteBehavior.Restrict);
     }
 }

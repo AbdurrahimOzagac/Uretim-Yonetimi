@@ -18,6 +18,8 @@ export const codeField = z
   .max(50, 'En fazla 50 karakter olabilir.')
   .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'Yalnızca İngilizce harf, rakam, nokta, tire ve alt çizgi kullanın.')
 
+export const optionalCode = codeField.or(z.string().trim().length(0))
+
 export const nameField = z.string().trim().min(1, 'Ad zorunludur.').max(200, 'En fazla 200 karakter olabilir.')
 
 export const optionalText = (max: number) => z.string().trim().max(max, `En fazla ${max} karakter olabilir.`)

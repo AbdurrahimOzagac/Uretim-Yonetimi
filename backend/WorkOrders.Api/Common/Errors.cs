@@ -60,6 +60,7 @@ public class AppExceptionHandler(IProblemDetailsService problemDetails) : IExcep
         return postgres?.ConstraintName switch
         {
             "ix_machines_code" => Conflict("Bu makine kodu zaten kullanılıyor."),
+            "ix_machines_device_id" => Conflict("Bu cihaz başka bir makineye bağlı."),
             "ix_products_stock_code" => Conflict("Bu stok kodu zaten kullanılıyor."),
             "ix_machine_types_name_key" => Conflict("Bu makine tipi zaten var."),
             "ix_product_categories_name_key" => Conflict("Bu kategori zaten var."),

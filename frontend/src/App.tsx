@@ -6,6 +6,7 @@ import { PageHeader, QueryView } from './components/ui.tsx'
 import { homeOf, useMe } from './lib/session.ts'
 import AccountPage from './pages/AccountPage.tsx'
 import AuditPage from './pages/AuditPage.tsx'
+import LivePage from './pages/LivePage.tsx'
 import LoginPage, { FirstPasswordPage, NoRolePage } from './pages/LoginPage.tsx'
 import MachineDetailPage from './pages/MachineDetailPage.tsx'
 import DefinitionsPage from './pages/DefinitionsPage.tsx'
@@ -18,6 +19,7 @@ import WorkOrdersPage from './pages/WorkOrdersPage.tsx'
 
 // Grafik kütüphanesi büyük olduğu için yalnızca bu sayfalar açılınca indirilir.
 const DashboardPage = lazy(() => import('./pages/DashboardPage.tsx'))
+const LiveDetailPage = lazy(() => import('./pages/LiveDetailPage.tsx'))
 const ReportsPage = lazy(() => import('./pages/ReportsPage.tsx'))
 const loading = <p className="text-slate-500">Yükleniyor…</p>
 
@@ -44,6 +46,8 @@ export default function App() {
               <Route path="work-orders/:id" element={<WorkOrderDetailPage />} />
               <Route path="machines" element={<MachinesPage />} />
               <Route path="machines/:id" element={<MachineDetailPage />} />
+              <Route path="live" element={<LivePage />} />
+              <Route path="live/:id" element={<Suspense fallback={loading}><LiveDetailPage /></Suspense>} />
               <Route path="machine-types" element={<DefinitionsPage key="machine-types" list="machine-types" />} />
               <Route path="products" element={<ProductsPage />} />
               <Route path="product-categories" element={<DefinitionsPage key="product-categories" list="product-categories" />} />

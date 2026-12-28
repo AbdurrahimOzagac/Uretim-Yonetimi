@@ -27,7 +27,7 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
             m.Status != MachineStatus.Passive && m.NextMaintenanceDate != null && m.NextMaintenanceDate <= limit,
             db.WorkOrders.Where(w => w.MachineId == m.Id && w.Status == WorkOrderStatus.InProgress)
                 .Select(w => (long?)w.Id).FirstOrDefault(),
-            m.CreatedAt);
+            m.DeviceId, m.CreatedAt);
     }
 
     public Task<PagedResult<MachineResponse>> ListAsync(MachineQuery query, CancellationToken ct)
@@ -99,16 +99,21 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
         var before = Details(machine);
         machine.Code = CodeFormat.Normalize(request.Code!);
         machine.Name = request.Name!.Trim();
+        var device = machine.DeviceId;
         await ApplyDetailsAsync(machine, request, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Eski cihazın son ölçümü yeni cihazınmış gibi görünmesin.
+        if (machine.DeviceId != device) await db.MachineLive.Where(l => l.MachineId == id).ExecuteDeleteAsync(ct);
         Audit(AuditAction.Updated, machine, before.Zip(Details(machine), (old, now) => (old.Name, old.Value, now.Value)).ToArray());
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return await GetAsync(id, ct);
     }
 
     private static (string Name, object? Value)[] Details(Machine m) =>
     [
         ("code", m.Code), ("name", m.Name), ("type", m.Type?.Name), ("location", m.Location), ("model", m.Model),
-        ("serialNumber", m.SerialNumber), ("nextMaintenanceDate", m.NextMaintenanceDate)
+        ("serialNumber", m.SerialNumber), ("nextMaintenanceDate", m.NextMaintenanceDate), ("deviceId", m.DeviceId)
     ];
 
     private async Task ApplyDetailsAsync(Machine machine, SaveMachineRequest request, CancellationToken ct)
@@ -120,6 +125,7 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
         machine.Model = OptionalText.Clean(request.Model);
         machine.SerialNumber = OptionalText.Clean(request.SerialNumber);
         machine.NextMaintenanceDate = request.NextMaintenanceDate;
+        machine.DeviceId = string.IsNullOrWhiteSpace(request.DeviceId) ? null : CodeFormat.Normalize(request.DeviceId);
     }
 
     /// <summary>Durumu değiştirir. Makine durdurulursa üzerindeki iş de duraklar.</summary>

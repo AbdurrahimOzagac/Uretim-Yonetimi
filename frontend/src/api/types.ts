@@ -64,6 +64,8 @@ export type Machine = {
   nextMaintenanceDate: string | null
   maintenanceDue: boolean
   runningWorkOrderId: number | null
+  /** Makineye takılı IoT cihazı. */
+  deviceId: string | null
   createdAt: string
 }
 
@@ -162,6 +164,42 @@ export type MachineBoardItem = {
   productName: string | null
   producedQuantity: number | null
   targetQuantity: number | null
+}
+
+/** Cihazın ölçtüğü durum; insanların kayda geçirdiği MachineStatus'tan ayrıdır. */
+export type DeviceState = 'Idle' | 'Running' | 'Fault'
+
+export type LiveMachine = {
+  id: number
+  code: string
+  name: string
+  typeId: number | null
+  type: string | null
+  deviceId: string
+  status: MachineStatus
+  workOrderId: number | null
+  /** Son 30 saniyede haber alındı mı? */
+  connected: boolean
+  clockError: boolean
+  receivedAt: string | null
+  at: string | null
+  state: DeviceState | null
+  stateSince: string | null
+  /** Cihazın bugüne kadar saydığı toplam parça, fire dahil. */
+  counter: number | null
+  faultCode: string | null
+  temperature: number | null
+  current: number | null
+}
+
+export type Live = { receiving: boolean; now: string; machines: LiveMachine[] }
+
+export type LiveDetail = {
+  now: string
+  machine: LiveMachine
+  /** Son 24 saatte sayılan parça. */
+  counted: number
+  points: { at: string; temperature: number | null; current: number | null }[]
 }
 
 /** Oranlar 0–1 arasıdır; o dönemde çalışma yoksa null. */

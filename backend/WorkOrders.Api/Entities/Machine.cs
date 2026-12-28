@@ -31,6 +31,9 @@ public class Machine
     public string? SerialNumber { get; set; }
     public DateOnly? NextMaintenanceDate { get; set; }
 
+    /// <summary>Makineye takılı IoT cihazının numarası. Makine kodu değişse de cihazın bağı kopmaz.</summary>
+    public string? DeviceId { get; set; }
+
     /// <summary>Güncel durum. Her değişiklik StatusChanges içinde nedeniyle birlikte saklanır.</summary>
     public MachineStatus Status { get; set; }
 
