@@ -105,13 +105,13 @@ Listelerde `search`, `page`, `pageSize`, `sort`, `desc` ve filtreler kullanılı
 | İstek | Süre |
 |---|---|
 | İş emri listesi ve filtreler | 5–28 ms |
-| İş emri detayı ve üretim kayıtları | 5–17 ms |
-| Arama | 20–382 ms |
-| Tüm işleri önceliğe, termine veya ilerlemeye göre sıralama | 275–328 ms |
-| Dashboard sayıları | 138 ms |
-| Canlı makine panosu | 28 ms |
-| Rapor: bugün / 30 gün / 1 yıl | 14 / 60 / 430 ms |
-| Operatör karşılaştırma: 30 gün / 1 yıl | 44 / 273 ms |
+| İş emri detayı ve üretim kayıtları | 14–22 ms |
+| Arama | 17–394 ms |
+| Tüm işleri önceliğe, termine veya ilerlemeye göre sıralama | 296–306 ms |
+| Dashboard sayıları | 125 ms |
+| Canlı makine panosu | 8 ms |
+| Rapor: bugün / 30 gün / 1 yıl | 10 / 32 / 438 ms |
+| Operatör karşılaştırma: 30 gün / 1 yıl | 25 / 255 ms |
 
 Rapor süreleri ham kayıt sayısına değil, seçilen döneme bağlıdır. Arama, sıralama ve dashboard sayıları ise iş emri sayısıyla birlikte uzar; on milyonlarca iş emrinde ilk ele alınacak yerler bunlardır.
 
