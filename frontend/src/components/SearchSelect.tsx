@@ -3,7 +3,7 @@ import { useEffect, useId, useState } from 'react'
 import { FieldNote } from './ui.tsx'
 
 export type Option = { id: number; label: string; note?: string }
-export type OptionPage = { options: Option[]; total: string; hasNext: boolean }
+export type OptionPage = { options: Option[]; hasNext: boolean }
 
 type Props = {
   label: string
@@ -137,11 +137,6 @@ export default function SearchSelect({ label, placeholder, value, onChange, sour
               options.length === 0 && <li className="px-3 py-2 text-slate-500">Sonuç yok</li>
             )}
           </ul>
-          {options && data && data.pages[0].hasNext && (
-            <p className="border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-              {data.pages[0].total} kayıt var. Kaydırın veya yazarak arayın.
-            </p>
-          )}
         </div>
       )}
       </div>

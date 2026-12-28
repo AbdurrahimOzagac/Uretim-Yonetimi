@@ -1,13 +1,12 @@
 import { api } from '../api/client.ts'
 import type { Machine, Paged, Product } from '../api/types.ts'
 import type { Option, OptionPage } from '../components/SearchSelect.tsx'
-import { formatNumber, machineStatusLabels } from './format.ts'
+import { machineStatusLabels } from './format.ts'
 
 const pageSize = 50
 
 const toPage = <T>(result: Paged<T>, toOption: (item: T) => Option): OptionPage => ({
   options: result.items.map(toOption),
-  total: formatNumber(result.totalCount) + (result.hasMore ? '+' : ''),
   hasNext: result.page * result.pageSize < result.totalCount,
 })
 
