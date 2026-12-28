@@ -43,11 +43,25 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<string>("Location")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("location");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("model");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
+
+                    b.Property<DateOnly?>("NextMaintenanceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("next_maintenance_date");
 
                     b.Property<string>("SearchText")
                         .IsRequired()
@@ -56,11 +70,22 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasColumnName("search_text")
                         .HasComputedColumnSql("lower(translate(code || ' ' || name, 'İIı', 'iii'))", true);
 
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("serial_number");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
 
                     b.HasKey("Id")
                         .HasName("pk_machines");
@@ -74,6 +99,60 @@ namespace WorkOrders.Api.Data.Migrations
                             t.HasCheckConstraint("ck_machines_not_blank", "btrim(code) <> '' AND btrim(name) <> ''");
 
                             t.HasCheckConstraint("ck_machines_status", "status IN ('Active', 'Passive', 'Maintenance')");
+
+                            t.HasCheckConstraint("ck_machines_type", "type IN ('Press', 'Cnc', 'Lathe', 'Milling', 'Welding', 'Assembly', 'Other')");
+                        });
+                });
+
+            modelBuilder.Entity("WorkOrders.Api.Entities.MachineStatusChange", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<int>("MachineId")
+                        .HasColumnType("integer")
+                        .HasColumnName("machine_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_machine_status_changes");
+
+                    b.HasIndex("MachineId", "Id")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_machine_status_changes_machine_id_id");
+
+                    b.HasIndex(new[] { "MachineId" }, "ux_machine_status_changes_current")
+                        .IsUnique()
+                        .HasDatabaseName("ux_machine_status_changes_current")
+                        .HasFilter("ended_at IS NULL");
+
+                    b.ToTable("machine_status_changes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_machine_status_changes_period", "ended_at IS NULL OR ended_at >= started_at");
+
+                            t.HasCheckConstraint("ck_machine_status_changes_status", "status IN ('Active', 'Passive', 'Maintenance')");
                         });
                 });
 
@@ -86,11 +165,25 @@ namespace WorkOrders.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Category")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("category");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -111,6 +204,12 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("stock_code");
 
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("unit");
+
                     b.Property<decimal>("UnitProductionSeconds")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)")
@@ -127,6 +226,8 @@ namespace WorkOrders.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_products_not_blank", "btrim(stock_code) <> '' AND btrim(name) <> ''");
 
+                            t.HasCheckConstraint("ck_products_unit", "unit IN ('Piece', 'Set', 'Package', 'Box')");
+
                             t.HasCheckConstraint("ck_products_unit_production_seconds", "unit_production_seconds > 0");
                         });
                 });
@@ -139,6 +240,11 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasColumnName("id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("OperatorName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("operator_name");
 
                     b.Property<int>("Quantity")
                         .HasColumnType("integer")
@@ -154,12 +260,31 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("request_id");
 
+                    b.Property<int>("ScrapQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("scrap_quantity");
+
+                    b.Property<string>("ScrapReason")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("scrap_reason");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("voided_at");
+
                     b.Property<long>("WorkOrderId")
                         .HasColumnType("bigint")
                         .HasColumnName("work_order_id");
 
                     b.HasKey("Id")
                         .HasName("pk_production_records");
+
+                    b.HasIndex("RecordedAt")
+                        .HasDatabaseName("ix_production_records_recorded_at")
+                        .HasFilter("voided_at IS NULL");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("RecordedAt"), new[] { "Quantity", "ScrapQuantity", "ScrapReason" });
 
                     b.HasIndex("RequestId")
                         .IsUnique()
@@ -172,7 +297,9 @@ namespace WorkOrders.Api.Data.Migrations
 
                     b.ToTable("production_records", null, t =>
                         {
-                            t.HasCheckConstraint("ck_production_records_quantity", "quantity > 0");
+                            t.HasCheckConstraint("ck_production_records_quantity", "quantity >= 0 AND scrap_quantity >= 0 AND (quantity > 0 OR scrap_quantity > 0)");
+
+                            t.HasCheckConstraint("ck_production_records_scrap_reason", "(scrap_quantity = 0) = (scrap_reason IS NULL)\nAND scrap_reason IN ('Material', 'MachineFault', 'Setup', 'OperatorError', 'OutOfTolerance', 'Other')");
                         });
                 });
 
@@ -199,9 +326,24 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
                     b.Property<int>("MachineId")
                         .HasColumnType("integer")
                         .HasColumnName("machine_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("priority");
 
                     b.Property<int>("ProducedQuantity")
                         .HasColumnType("integer")
@@ -210,6 +352,10 @@ namespace WorkOrders.Api.Data.Migrations
                     b.Property<int>("ProductId")
                         .HasColumnType("integer")
                         .HasColumnName("product_id");
+
+                    b.Property<long>("ScrapQuantity")
+                        .HasColumnType("bigint")
+                        .HasColumnName("scrap_quantity");
 
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone")
@@ -225,8 +371,17 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("target_quantity");
 
+                    b.Property<decimal>("UnitProductionSeconds")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("unit_production_seconds");
+
                     b.HasKey("Id")
                         .HasName("pk_work_orders");
+
+                    b.HasIndex("DueDate")
+                        .HasDatabaseName("ix_work_orders_due_date")
+                        .HasFilter("status IN ('Pending', 'InProgress')");
 
                     b.HasIndex("MachineId", "Id")
                         .IsDescending(false, true)
@@ -251,12 +406,28 @@ namespace WorkOrders.Api.Data.Migrations
 
                             t.HasCheckConstraint("ck_work_orders_lifecycle", "(status <> 'Pending' OR (started_at IS NULL AND produced_quantity = 0))\nAND (status NOT IN ('InProgress', 'Completed') OR started_at IS NOT NULL)\nAND (produced_quantity = 0 OR started_at IS NOT NULL)\nAND (status = 'Completed') = (completed_at IS NOT NULL)\nAND (status = 'Cancelled') = (cancelled_at IS NOT NULL)");
 
+                            t.HasCheckConstraint("ck_work_orders_priority", "priority IN ('Low', 'Normal', 'High', 'Urgent')");
+
                             t.HasCheckConstraint("ck_work_orders_produced_quantity", "produced_quantity BETWEEN 0 AND target_quantity");
+
+                            t.HasCheckConstraint("ck_work_orders_scrap_quantity", "scrap_quantity >= 0 AND (scrap_quantity = 0 OR started_at IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_work_orders_status", "status IN ('Pending', 'InProgress', 'Completed', 'Cancelled')");
 
                             t.HasCheckConstraint("ck_work_orders_target_quantity", "target_quantity > 0");
+
+                            t.HasCheckConstraint("ck_work_orders_unit_production_seconds", "unit_production_seconds > 0");
                         });
+                });
+
+            modelBuilder.Entity("WorkOrders.Api.Entities.MachineStatusChange", b =>
+                {
+                    b.HasOne("WorkOrders.Api.Entities.Machine", null)
+                        .WithMany("StatusChanges")
+                        .HasForeignKey("MachineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_machine_status_changes_machines_machine_id");
                 });
 
             modelBuilder.Entity("WorkOrders.Api.Entities.ProductionRecord", b =>
@@ -290,6 +461,11 @@ namespace WorkOrders.Api.Data.Migrations
                     b.Navigation("Machine");
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("WorkOrders.Api.Entities.Machine", b =>
+                {
+                    b.Navigation("StatusChanges");
                 });
 #pragma warning restore 612, 618
         }

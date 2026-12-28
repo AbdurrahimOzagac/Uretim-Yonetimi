@@ -17,6 +17,8 @@ builder.Services.AddDbContextPool<AppDbContext>(options => options
     .UseNpgsql(connectionString)
     .UseSnakeCaseNamingConvention());
 
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<FactoryClock>();
 builder.Services.AddScoped<MachineService>();
 builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<WorkOrderService>();
@@ -43,7 +45,10 @@ var app = builder.Build();
 // Eksik migration varsa açılışta uygular; tablolar böylece otomatik oluşur.
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    var database = scope.ServiceProvider.GetRequiredService<AppDbContext>().Database;
+    // Dolu tabloya sütun veya index eklemek, normal sorguların 30 saniyelik sınırını aşabilir.
+    database.SetCommandTimeout(TimeSpan.FromMinutes(30));
+    await database.MigrateAsync();
 }
 
 app.UseExceptionHandler();

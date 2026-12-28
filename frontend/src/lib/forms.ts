@@ -20,6 +20,19 @@ export const codeField = z
 
 export const nameField = z.string().trim().min(1, 'Ad zorunludur.').max(200, 'En fazla 200 karakter olabilir.')
 
+export const optionalText = (max: number) => z.string().trim().max(max, `En fazla ${max} karakter olabilir.`)
+
+/** Boş bırakılan tarih sunucuya null gider. */
+export const optionalDay = z.string().transform((value) => value || null)
+
+/** Boş bırakılırsa 0 sayılır. */
+export const optionalQuantity = z
+  .string()
+  .trim()
+  .regex(/^\d*$/, 'Yalnızca rakam girin.')
+  .transform(Number)
+  .refine((value) => value <= 1_000_000_000, 'En fazla 1.000.000.000 olabilir.')
+
 /** Sunucunun bulduğu hatayı ilgili alanın altına, alana ait değilse formun altına yazar. */
 export function showServerError<T extends FieldValues>(error: unknown, fields: Path<T>[], setError: UseFormSetError<T>) {
   const fieldErrors = error instanceof ApiError ? error.fieldErrors : {}

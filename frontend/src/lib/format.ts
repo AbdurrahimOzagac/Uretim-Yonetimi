@@ -1,4 +1,4 @@
-import type { MachineStatus, WorkOrderStatus } from '../api/types.ts'
+import type { MachineStatus, MachineType, ProductUnit, ScrapReason, WorkOrderPriority, WorkOrderStatus } from '../api/types.ts'
 
 export const machineStatusLabels: Record<MachineStatus, string> = {
   Active: 'Aktif',
@@ -13,11 +13,54 @@ export const workOrderStatusLabels: Record<WorkOrderStatus, string> = {
   Cancelled: 'İptal edildi',
 }
 
+export const machineTypeLabels: Record<MachineType, string> = {
+  Press: 'Pres',
+  Cnc: 'CNC',
+  Lathe: 'Torna',
+  Milling: 'Freze',
+  Welding: 'Kaynak',
+  Assembly: 'Montaj',
+  Other: 'Diğer',
+}
+
+export const productUnitLabels: Record<ProductUnit, string> = { Piece: 'adet', Set: 'takım', Package: 'paket', Box: 'kutu' }
+
+/** Acilden düşüğe. */
+export const priorityLabels: Record<WorkOrderPriority, string> = { Urgent: 'Acil', High: 'Yüksek', Normal: 'Normal', Low: 'Düşük' }
+
+export const scrapReasonLabels: Record<ScrapReason, string> = {
+  Material: 'Malzeme hatası',
+  MachineFault: 'Makine arızası',
+  Setup: 'Ayar',
+  OperatorError: 'Operatör hatası',
+  OutOfTolerance: 'Ölçü dışı',
+  Other: 'Diğer',
+}
+
 const numberFormat = new Intl.NumberFormat('tr-TR')
 const dateFormat = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })
 
 export const formatNumber = (value: number) => numberFormat.format(value)
 export const formatDate = (value: string | null) => (value ? dateFormat.format(new Date(value)) : '—')
+
+// "2026-12-31" saat içermez; UTC sayılırsa batıdaki saat dilimlerinde bir gün geri kayar.
+const parseDay = (value: string) => new Date(`${value}T00:00:00`)
+const dayFormat = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium' })
+const shortDayFormat = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' })
+
+export const formatDay = (value: string | null) => (value ? dayFormat.format(parseDay(value)) : '—')
+export const formatShortDay = (value: string) => shortDayFormat.format(parseDay(value))
+
+/** Bugünden `offset` gün sonrası, tarih kutusunun beklediği biçimde (2026-12-31). */
+export function dayFromToday(offset = 0) {
+  const date = new Date()
+  date.setDate(date.getDate() + offset)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+const rateFormat = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 })
+export const formatRate = (part: number, whole: number) => `%${rateFormat.format(whole > 0 ? (part / whole) * 100 : 0)}`
 
 /** Aşağı yuvarlanır: 999/1000 üretim %100 görünmemelidir. */
 export const percent = (produced: number, target: number) =>
@@ -28,5 +71,6 @@ export function formatDuration(totalSeconds: number) {
   const minutes = Math.round(totalSeconds / 60)
   if (minutes < 60) return `${minutes} dk`
   const hours = Math.floor(minutes / 60)
+  if (hours >= 48) return `${formatNumber(Math.floor(hours / 24))} gün ${hours % 24} sa`
   return minutes % 60 === 0 ? `${formatNumber(hours)} sa` : `${formatNumber(hours)} sa ${minutes % 60} dk`
 }

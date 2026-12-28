@@ -12,6 +12,12 @@ public class NotFoundException(string message) : Exception(message);
 /// <summary>İstek geçerli ama kayıtların şu anki durumuyla çelişiyor: 409.</summary>
 public class ConflictException(string message) : Exception(message);
 
+/// <summary>Tek bir alan geçersiz: 400. Form, hatayı ilgili alanın altında gösterir.</summary>
+public class InvalidFieldException(string field, string message) : Exception(message)
+{
+    public string Field { get; } = field;
+}
+
 /// <summary>Hataları tek yerde uygun HTTP koduna ve ProblemDetails yanıtına çevirir.</summary>
 public class AppExceptionHandler(IProblemDetailsService problemDetails) : IExceptionHandler
 {
@@ -19,6 +25,7 @@ public class AppExceptionHandler(IProblemDetailsService problemDetails) : IExcep
     {
         (int Status, string Title, string Detail)? error = exception switch
         {
+            InvalidFieldException e => (StatusCodes.Status400BadRequest, "Geçersiz istek", e.Message),
             NotFoundException e => (StatusCodes.Status404NotFound, "Kayıt bulunamadı", e.Message),
             ConflictException e => (StatusCodes.Status409Conflict, "İşlem yapılamadı", e.Message),
             _ => FromDatabaseError(exception)
@@ -28,11 +35,11 @@ public class AppExceptionHandler(IProblemDetailsService problemDetails) : IExcep
         if (error is not { } known) return false;
 
         context.Response.StatusCode = known.Status;
-        return await problemDetails.TryWriteAsync(new ProblemDetailsContext
-        {
-            HttpContext = context,
-            ProblemDetails = new ProblemDetails { Status = known.Status, Title = known.Title, Detail = known.Detail }
-        });
+        var details = new ProblemDetails { Status = known.Status, Title = known.Title, Detail = known.Detail };
+        if (exception is InvalidFieldException field)
+            details.Extensions["errors"] = new Dictionary<string, string[]> { [field.Field] = [field.Message] };
+
+        return await problemDetails.TryWriteAsync(new ProblemDetailsContext { HttpContext = context, ProblemDetails = details });
     }
 
     // "Önce var mı diye bak, sonra ekle" iki eşzamanlı istekte yanılır.

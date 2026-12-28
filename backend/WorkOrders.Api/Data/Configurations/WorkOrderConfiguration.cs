@@ -15,6 +15,11 @@ public class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrder>
             t.HasCheckConstraint("ck_work_orders_status",
                 "status IN ('Pending', 'InProgress', 'Completed', 'Cancelled')");
 
+            t.HasCheckConstraint("ck_work_orders_priority", "priority IN ('Low', 'Normal', 'High', 'Urgent')");
+            t.HasCheckConstraint("ck_work_orders_unit_production_seconds", "unit_production_seconds > 0");
+            t.HasCheckConstraint("ck_work_orders_scrap_quantity",
+                "scrap_quantity >= 0 AND (scrap_quantity = 0 OR started_at IS NOT NULL)");
+
             t.HasCheckConstraint("ck_work_orders_target_quantity", "target_quantity > 0");
 
             // Hedef hiçbir koşulda aşılamaz.
@@ -37,6 +42,9 @@ public class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrder>
         });
 
         builder.Property(w => w.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(w => w.Priority).HasConversion<string>().HasMaxLength(20);
+        builder.Property(w => w.Note).HasMaxLength(1000);
+        builder.Property(w => w.UnitProductionSeconds).HasPrecision(10, 2);
         builder.Property(w => w.CreatedAt).HasDefaultValueSql("now()");
 
         // Restrict: iş emri olan makine veya ürün silinemez, geçmiş kaybolmaz.
@@ -48,6 +56,9 @@ public class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrder>
             .IsUnique()
             .HasFilter("status = 'InProgress'")
             .HasDatabaseName(OneActivePerMachineIndex);
+
+        // Geciken işler yalnızca açık işler arasında aranır; biten milyonlarca iş index'e girmez.
+        builder.HasIndex(w => w.DueDate).HasFilter("status IN ('Pending', 'InProgress')");
 
         // Listeler filtrelenip en yeniden eskiye sıralanır; index'ler bu sıraya göredir.
         builder.HasIndex(w => new { w.Status, w.Id }).IsDescending(false, true);

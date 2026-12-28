@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
 using WorkOrders.Api.Common;
 using WorkOrders.Api.Contracts;
+using WorkOrders.Api.Entities;
 
 namespace WorkOrders.Tests;
 
@@ -90,5 +91,22 @@ public class ProductTests(ApiFixture api)
         var page = await _client.GetFromJsonAsync<PagedResult<ProductResponse>>(
             $"/api/products?search={prefix}&sort=unitProductionSeconds&desc=true", ApiFixture.Json);
         Assert.Equal([100m, 10m, 9m], page!.Items.Select(p => p.UnitProductionSeconds));
+    }
+
+    [Fact]
+    public async Task Details_FilterByCategoryAndActivity()
+    {
+        var category = ApiFixture.NewCode("K");
+        foreach (var isActive in new[] { true, false })
+            await _client.PostAsJsonAsync("/api/products", new
+            {
+                stockCode = ApiFixture.NewCode(), name = "Vida", unitProductionSeconds = 1, category, unit = "Box", description = "Paslanmaz", isActive
+            });
+
+        var active = await _client.GetFromJsonAsync<PagedResult<ProductResponse>>(
+            $"/api/products?category={category}&isActive=true", ApiFixture.Json);
+        var product = Assert.Single(active!.Items);
+        Assert.Equal((category, ProductUnit.Box, "Paslanmaz", true), (product.Category, product.Unit, product.Description, product.IsActive));
+        Assert.Contains(category, (await _client.GetFromJsonAsync<List<string>>("/api/products/categories"))!);
     }
 }

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using WorkOrders.Api.Common;
 using WorkOrders.Api.Contracts;
 using WorkOrders.Api.Entities;
@@ -105,7 +106,7 @@ public class MachineTests(ApiFixture api)
     public async Task UpdateStatus_ChangesStatus()
     {
         var machine = await CreateAsync();
-        var response = await _client.PutAsJsonAsync($"/api/machines/{machine.Id}/status", new { status = "Maintenance" });
+        var response = await _client.PutAsJsonAsync($"/api/machines/{machine.Id}/status", new { status = "Maintenance", reason = "Periyodik bakım" });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var fetched = await _client.GetFromJsonAsync<MachineResponse>($"/api/machines/{machine.Id}", ApiFixture.Json);
@@ -140,6 +141,7 @@ public class MachineTests(ApiFixture api)
             {
                 MachineId = machine.Id,
                 Product = new Product { StockCode = ApiFixture.NewCode(), Name = "Vida", UnitProductionSeconds = 1 },
+                UnitProductionSeconds = 1,
                 TargetQuantity = 10,
                 Status = orderStatus,
                 StartedAt = orderStatus == WorkOrderStatus.InProgress ? DateTimeOffset.UtcNow : null
@@ -147,7 +149,7 @@ public class MachineTests(ApiFixture api)
             return db.SaveChangesAsync();
         });
 
-        var response = await _client.PutAsJsonAsync($"/api/machines/{machine.Id}/status", new { status = "Passive" });
+        var response = await _client.PutAsJsonAsync($"/api/machines/{machine.Id}/status", new { status = "Passive", reason = "Kullanım dışı" });
 
         Assert.Equal(expected, response.StatusCode);
         var fetched = await _client.GetFromJsonAsync<MachineResponse>($"/api/machines/{machine.Id}", ApiFixture.Json);
@@ -181,4 +183,84 @@ public class MachineTests(ApiFixture api)
     [InlineData("work-orders")]
     public async Task List_UnknownSort_Returns400(string path) =>
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync($"/api/{path}?sort=bilinmeyen")).StatusCode);
+
+    [Fact]
+    public async Task Details_AreSavedUpdatedAndCleaned()
+    {
+        var code = ApiFixture.NewCode();
+        var response = await _client.PostAsJsonAsync("/api/machines", new
+        {
+            code, name = "Pres", type = "Press", location = " Hat 1 ", model = "", serialNumber = "SN-1", nextMaintenanceDate = "2030-05-01"
+        });
+        var created = await response.ReadAsync<MachineResponse>();
+        Assert.Equal((MachineType.Press, "Hat 1", null, "SN-1"), (created.Type, created.Location, created.Model, created.SerialNumber));
+        Assert.Equal(new DateOnly(2030, 5, 1), created.NextMaintenanceDate);
+
+        var updated = await (await _client.PutAsJsonAsync($"/api/machines/{created.Id}",
+            new { code, name = "Büyük Pres", type = "Cnc" })).ReadAsync<MachineResponse>();
+        Assert.Equal(("Büyük Pres", MachineType.Cnc, null), (updated.Name, updated.Type, updated.Location));
+        Assert.Null(updated.NextMaintenanceDate);
+        Assert.Equal(MachineStatus.Active, updated.Status);
+
+        var other = await CreateAsync();
+        var duplicate = await _client.PutAsJsonAsync($"/api/machines/{other.Id}", new { code, name = "Pres" });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/machines",
+            new { code = ApiFixture.NewCode(), name = "Pres", nextMaintenanceDate = "0026-05-01" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task StatusHistory_RecordsReasonsAndClosesPreviousPeriod()
+    {
+        var machine = await CreateAsync();
+        var url = $"/api/machines/{machine.Id}";
+
+        // Durdururken neden zorunlu; aynı duruma geçmek geçmişe satır eklemez.
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PutAsJsonAsync(url + "/status", new { status = "Maintenance" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.PutAsJsonAsync(url + "/status", new { status = "Active" })).StatusCode);
+        await _client.PutAsJsonAsync(url + "/status", new { status = "Maintenance", reason = "Yağ kaçağı" });
+        await _client.PutAsJsonAsync(url + "/status", new { status = "Active" });
+
+        var history = (await _client.GetFromJsonAsync<PagedResult<MachineStatusChangeResponse>>(url + "/status-changes", ApiFixture.Json))!.Items;
+        Assert.Equal([MachineStatus.Active, MachineStatus.Maintenance, MachineStatus.Active], history.Select(h => h.Status));
+        Assert.Equal("Yağ kaçağı", history[1].Reason);
+        Assert.Null(history[0].EndedAt);
+        Assert.Equal(history[0].StartedAt, history[1].EndedAt);
+        Assert.Equal(history[1].StartedAt, history[2].EndedAt);
+    }
+
+    [Fact]
+    public async Task StatusSummary_CountsOnlyLast30Days()
+    {
+        var machine = await CreateAsync();
+        var now = DateTimeOffset.UtcNow;
+        await api.WithDbAsync(async db =>
+        {
+            await db.MachineStatusChanges.Where(c => c.MachineId == machine.Id).ExecuteDeleteAsync();
+            db.MachineStatusChanges.AddRange(
+                new MachineStatusChange { MachineId = machine.Id, Status = MachineStatus.Maintenance, StartedAt = now.AddDays(-40), EndedAt = now.AddDays(-28) },
+                new MachineStatusChange { MachineId = machine.Id, Status = MachineStatus.Active, StartedAt = now.AddDays(-28) });
+            return await db.SaveChangesAsync();
+        });
+
+        var summary = await _client.GetFromJsonAsync<MachineStatusSummaryResponse>($"/api/machines/{machine.Id}/status-summary", ApiFixture.Json);
+        Assert.Equal(2, summary!.MaintenanceSeconds / 86400, 0.01);
+        Assert.Equal(28, summary.ActiveSeconds / 86400, 0.01);
+        Assert.Equal(0, summary.PassiveSeconds);
+    }
+
+    [Fact]
+    public async Task MaintenanceDue_ListsNearAndPastDatesOnly()
+    {
+        var prefix = ApiFixture.NewCode("B");
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        foreach (var (suffix, days, status) in new[] { ("GECMIS", -3, "Active"), ("YAKIN", 5, "Active"), ("UZAK", 20, "Active"), ("PASIF", 1, "Passive") })
+            await _client.PostAsJsonAsync("/api/machines",
+                new { code = $"{prefix}-{suffix}", name = "Pres", status, nextMaintenanceDate = today.AddDays(days) });
+
+        var page = await _client.GetFromJsonAsync<PagedResult<MachineResponse>>(
+            $"/api/machines?search={prefix}&maintenanceDue=true&sort=nextMaintenanceDate", ApiFixture.Json);
+        Assert.Equal([$"{prefix}-GECMIS", $"{prefix}-YAKIN"], page!.Items.Select(m => m.Code));
+        Assert.All(page.Items, m => Assert.True(m.MaintenanceDue));
+    }
 }

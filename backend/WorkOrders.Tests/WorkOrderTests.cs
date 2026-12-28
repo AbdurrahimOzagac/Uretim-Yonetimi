@@ -164,7 +164,7 @@ public class WorkOrderTests(ApiFixture api)
 
         var excess = await ProduceAsync(order.Id, 11);
         Assert.Equal(HttpStatusCode.Conflict, excess.StatusCode);
-        Assert.Contains("En fazla 10 adet", (await excess.ReadAsync<ProblemDetails>()).Detail);
+        Assert.Contains("En fazla 10 girilebilir", (await excess.ReadAsync<ProblemDetails>()).Detail);
         await AssertRecordsMatchAsync(order.Id, 90);
     }
 
@@ -220,7 +220,7 @@ public class WorkOrderTests(ApiFixture api)
         {
             var order = await CreateOrderAsync();
             var start = StartAsync(order.Id);
-            var maintenance = _client.PutAsJsonAsync($"/api/machines/{order.MachineId}/status", new { status = "Maintenance" });
+            var maintenance = _client.PutAsJsonAsync($"/api/machines/{order.MachineId}/status", new { status = "Maintenance", reason = "Periyodik bakım" });
             var codes = (await Task.WhenAll(start, maintenance)).Select(r => r.StatusCode).Order().ToArray();
             Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], codes);
         }
@@ -345,5 +345,206 @@ public class WorkOrderTests(ApiFixture api)
         await AssertOrderAsync("progress", a.Id, d.Id, c.Id, b.Id);
         await AssertOrderAsync("machine", byMachine);
         await AssertOrderAsync("product", a.Id, b.Id, c.Id, d.Id);
+    }
+
+    private Task<HttpResponseMessage> ReportAsync(long id, object body) =>
+        _client.PostAsJsonAsync($"/api/work-orders/{id}/production-records", body);
+
+    private async Task<IReadOnlyList<ProductionRecordResponse>> RecordsAsync(long id) =>
+        (await _client.GetFromJsonAsync<PagedResult<ProductionRecordResponse>>(
+            $"/api/work-orders/{id}/production-records", ApiFixture.Json))!.Items;
+
+    [Fact]
+    public async Task Scrap_IsTrackedButDoesNotCountTowardsTarget()
+    {
+        var order = await CreateStartedOrderAsync(target: 100);
+
+        var first = await (await ReportAsync(order.Id, new { quantity = 95, scrapQuantity = 5, scrapReason = "Setup", operatorName = " Ayşe " }))
+            .ReadAsync<WorkOrderResponse>();
+        Assert.Equal((95, 5L, WorkOrderStatus.InProgress), (first.ProducedQuantity, first.ScrapQuantity, first.Status));
+
+        // Yalnızca fire bildirimi de geçerlidir.
+        Assert.Equal(HttpStatusCode.Created, (await ReportAsync(order.Id, new { quantity = 0, scrapQuantity = 3, scrapReason = "Material" })).StatusCode);
+        var done = await (await ReportAsync(order.Id, new { quantity = 5 })).ReadAsync<WorkOrderResponse>();
+        Assert.Equal((100, 8L, WorkOrderStatus.Completed), (done.ProducedQuantity, done.ScrapQuantity, done.Status));
+
+        var records = await RecordsAsync(order.Id);
+        Assert.Equal((5, ScrapReason.Setup, "Ayşe"), (records[2].ScrapQuantity, records[2].ScrapReason!.Value, records[2].OperatorName));
+    }
+
+    [Fact]
+    public async Task Scrap_InvalidRequests_Return400()
+    {
+        var order = await CreateStartedOrderAsync();
+        object[] bodies =
+        [
+            new { quantity = 0 },
+            new { scrapQuantity = 5, scrapReason = "Setup" },
+            new { quantity = 1, scrapQuantity = 5 },
+            new { quantity = 1, scrapQuantity = -1, scrapReason = "Setup" },
+            new { quantity = 1, scrapQuantity = 1, scrapReason = "Bilinmeyen" }
+        ];
+        foreach (var body in bodies)
+            Assert.Equal(HttpStatusCode.BadRequest, (await ReportAsync(order.Id, body)).StatusCode);
+        await AssertRecordsMatchAsync(order.Id, 0);
+    }
+
+    [Fact]
+    public async Task Void_RestoresTotalsAndKeepsHistory()
+    {
+        var order = await CreateStartedOrderAsync(target: 100);
+        await ReportAsync(order.Id, new { quantity = 60, scrapQuantity = 4, scrapReason = "Setup" });
+        await ReportAsync(order.Id, new { quantity = 10 });
+        var wrong = (await RecordsAsync(order.Id))[1];
+        var url = $"/api/work-orders/{order.Id}/production-records/{wrong.Id}/void";
+
+        // Aynı anda iki kez geri alınsa da miktar bir kez düşer.
+        var responses = await Task.WhenAll(_client.PostAsync(url, null), _client.PostAsync(url, null));
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+
+        var current = await GetAsync(order.Id);
+        Assert.Equal((10, 0L), (current.ProducedQuantity, current.ScrapQuantity));
+        Assert.NotNull((await RecordsAsync(order.Id))[1].VoidedAt);
+
+        // Başka işin kaydı bu adresle geri alınamaz; biten işte geri alma kapalıdır.
+        var other = await CreateStartedOrderAsync();
+        var kept = (await RecordsAsync(order.Id))[0].Id;
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await _client.PostAsync($"/api/work-orders/{other.Id}/production-records/{kept}/void", null)).StatusCode);
+        await ReportAsync(order.Id, new { quantity = 90 });
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await _client.PostAsync($"/api/work-orders/{order.Id}/production-records/{kept}/void", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Void_RetryOfVoidedRequest_IsNotSilentlyAccepted()
+    {
+        var order = await CreateStartedOrderAsync(target: 100);
+        var requestId = Guid.NewGuid();
+        await ProduceAsync(order.Id, 10, requestId);
+        var record = Assert.Single(await RecordsAsync(order.Id));
+        await _client.PostAsync($"/api/work-orders/{order.Id}/production-records/{record.Id}/void", null);
+
+        // "Kaydedildi" denseydi kullanıcı sayılmayan bir üretimi sayılmış sanırdı.
+        Assert.Equal(HttpStatusCode.Conflict, (await ProduceAsync(order.Id, 10, requestId)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await ProduceAsync(order.Id, 10, Guid.NewGuid())).StatusCode);
+        Assert.Equal(10, (await GetAsync(order.Id)).ProducedQuantity);
+    }
+
+    [Fact]
+    public async Task Planning_CanBeEditedWhileOpenOnly()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var order = await CreateStartedOrderAsync(target: 1);
+        Assert.Equal(WorkOrderPriority.Normal, order.Priority);
+        var url = $"/api/work-orders/{order.Id}";
+
+        var updated = await (await _client.PutAsJsonAsync(url, new { priority = "Urgent", dueDate = today.AddDays(3), note = " Acele " }))
+            .ReadAsync<WorkOrderResponse>();
+        Assert.Equal((WorkOrderPriority.Urgent, today.AddDays(3), "Acele"), (updated.Priority, updated.DueDate, updated.Note));
+
+        var past = await _client.PutAsJsonAsync(url, new { priority = "Urgent", dueDate = today.AddDays(-3) });
+        Assert.Equal(HttpStatusCode.BadRequest, past.StatusCode);
+        Assert.Contains("DueDate", (await past.ReadAsync<ValidationProblemDetails>()).Errors.Keys);
+
+        await ReportAsync(order.Id, new { quantity = 1 });
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.PutAsJsonAsync(url, new { priority = "Low" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Overdue_IncludesOnlyOpenOrdersPastDueDate()
+    {
+        var machine = await CreateMachineAsync();
+        var past = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2);
+        var late = await CreateOrderAsync(machine.Id);
+        var cancelled = await CreateOrderAsync(machine.Id);
+        await CreateOrderAsync(machine.Id);
+        await CancelAsync(cancelled.Id);
+        await api.WithDbAsync(db => db.WorkOrders.Where(w => w.Id == late.Id || w.Id == cancelled.Id)
+            .ExecuteUpdateAsync(w => w.SetProperty(x => x.DueDate, past)));
+
+        var page = await ListAsync($"machineId={machine.Id}&overdue=true");
+        var found = Assert.Single(page!.Items);
+        Assert.Equal((late.Id, true), (found.Id, found.IsOverdue));
+        Assert.False((await GetAsync(cancelled.Id)).IsOverdue);
+
+        // Geciken işin notu, termini değiştirmeden güncellenebilir.
+        Assert.Equal(HttpStatusCode.OK,
+            (await _client.PutAsJsonAsync($"/api/work-orders/{late.Id}", new { dueDate = past, note = "Malzeme bekleniyor" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task List_SortsByPriorityAndKeepsMissingDueDatesLast()
+    {
+        var machine = await CreateMachineAsync();
+        var product = await CreateProductAsync();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var ids = new List<long>();
+        foreach (var (priority, days) in new (string, int?)[] { ("Low", 9), ("Urgent", null), ("High", 5) })
+        {
+            var response = await _client.PostAsJsonAsync("/api/work-orders", new
+            {
+                machineId = machine.Id, productId = product.Id, targetQuantity = 1, priority,
+                dueDate = days is { } d ? today.AddDays(d) : (DateOnly?)null
+            });
+            ids.Add((await response.ReadAsync<WorkOrderResponse>()).Id);
+        }
+
+        async Task<long[]> SortedAsync(string query) =>
+            (await ListAsync($"machineId={machine.Id}&{query}"))!.Items.Select(o => o.Id).ToArray();
+        Assert.Equal([ids[1], ids[2], ids[0]], await SortedAsync("sort=priority&desc=false"));
+        Assert.Equal([ids[2], ids[0], ids[1]], await SortedAsync("sort=dueDate&desc=false"));
+        Assert.Equal([ids[0], ids[2], ids[1]], await SortedAsync("sort=dueDate&desc=true"));
+        Assert.Equal([ids[1]], await SortedAsync("priority=Urgent"));
+    }
+
+    [Fact]
+    public async Task ProductChanges_DoNotAffectExistingOrders()
+    {
+        var product = await CreateProductAsync();
+        var order = await CreateOrderAsync(productId: product.Id);
+        await _client.PutAsJsonAsync($"/api/products/{product.Id}",
+            new { stockCode = product.StockCode, name = "Vida", unitProductionSeconds = 99, isActive = false });
+
+        Assert.Equal(2, (await GetAsync(order.Id)).UnitProductionSeconds);
+        Assert.Equal(HttpStatusCode.OK, (await StartAsync(order.Id)).StatusCode);
+
+        var rejected = await _client.PostAsJsonAsync("/api/work-orders",
+            new { machineId = order.MachineId, productId = product.Id, targetQuantity = 1 });
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Contains("ProductId", (await rejected.ReadAsync<ValidationProblemDetails>()).Errors.Keys);
+    }
+
+    [Fact]
+    public async Task ProductionReport_GroupsByFactoryDayAndSkipsVoided()
+    {
+        var order = await CreateStartedOrderAsync(target: 1000);
+        await api.WithDbAsync(db =>
+        {
+            ProductionRecord Record(string at, int quantity, int scrap = 0, ScrapReason? reason = null, bool voided = false) => new()
+            {
+                WorkOrderId = order.Id, Quantity = quantity, ScrapQuantity = scrap, ScrapReason = reason,
+                RecordedAt = DateTimeOffset.Parse(at), VoidedAt = voided ? DateTimeOffset.UtcNow : null
+            };
+            db.ProductionRecords.AddRange(
+                Record("2001-03-10T20:59:00Z", 10),                          // yerel 10 Mart 22:59
+                Record("2001-03-10T22:30:00Z", 20, 2, ScrapReason.Setup),    // yerel 11 Mart 00:30
+                Record("2001-03-12T10:00:00Z", 0, 5, ScrapReason.Material),
+                Record("2001-03-12T11:00:00Z", 500, voided: true),
+                Record("2001-03-12T22:30:00Z", 40));                         // yerel 13 Mart, aralık dışı
+            return db.SaveChangesAsync();
+        });
+
+        var report = await _client.GetFromJsonAsync<ProductionReportResponse>(
+            "/api/dashboard/production?from=2001-03-10&to=2001-03-12", ApiFixture.Json);
+        Assert.Equal([10L, 20L, 0L], report!.Days.Select(d => d.Quantity));
+        Assert.Equal((30L, 7L), (report.Quantity, report.ScrapQuantity));
+        Assert.Equal([ScrapReason.Material, ScrapReason.Setup], report.ScrapReasons.Select(r => r.Reason));
+
+        var last30 = await _client.GetFromJsonAsync<ProductionReportResponse>("/api/dashboard/production", ApiFixture.Json);
+        Assert.Equal(30, last30!.Days.Count);
+        foreach (var query in new[] { "from=2001-03-12&to=2001-03-10", "from=2001-01-01&to=2003-01-01", "from=abc" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/dashboard/production?" + query)).StatusCode);
     }
 }

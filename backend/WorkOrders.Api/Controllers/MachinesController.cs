@@ -34,5 +34,24 @@ public class MachinesController(MachineService machines) : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public Task<MachineResponse> UpdateStatus(int id, UpdateMachineStatusRequest request, CancellationToken ct) =>
-        machines.UpdateStatusAsync(id, request.Status!.Value, ct);
+        machines.UpdateStatusAsync(id, request, ct);
+
+    [HttpPut("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<MachineResponse> Update(int id, SaveMachineRequest request, CancellationToken ct) =>
+        machines.UpdateAsync(id, request, ct);
+
+    [HttpGet("{id:int}/status-changes")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<PagedResult<MachineStatusChangeResponse>> ListStatusChanges(
+        int id, [FromQuery] PageQuery query, CancellationToken ct) => machines.ListStatusChangesAsync(id, query, ct);
+
+    [HttpGet("{id:int}/status-summary")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<MachineStatusSummaryResponse> GetStatusSummary(int id, CancellationToken ct) =>
+        machines.GetStatusSummaryAsync(id, ct);
 }

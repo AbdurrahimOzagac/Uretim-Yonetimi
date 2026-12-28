@@ -1,9 +1,10 @@
 using System.ComponentModel.DataAnnotations;
 using WorkOrders.Api.Common;
+using WorkOrders.Api.Entities;
 
 namespace WorkOrders.Api.Contracts;
 
-public enum ProductSort { StockCode, Name, UnitProductionSeconds, CreatedAt }
+public enum ProductSort { StockCode, Name, Category, UnitProductionSeconds, CreatedAt }
 
 public class ProductQuery : PageQuery
 {
@@ -12,6 +13,11 @@ public class ProductQuery : PageQuery
 
     [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
     public string? Search { get; set; }
+
+    [MaxLength(100, ErrorMessage = "Kategori en fazla 100 karakter olabilir.")]
+    public string? Category { get; set; }
+
+    public bool? IsActive { get; set; }
 }
 
 /// <summary>Ürün ekleme ve güncelleme aynı alanları kullanır.</summary>
@@ -25,6 +31,16 @@ public class SaveProductRequest : IValidatableObject
     [Required(ErrorMessage = "Ürün adı zorunludur.")]
     [MaxLength(200, ErrorMessage = "Ürün adı en fazla 200 karakter olabilir.")]
     public string? Name { get; set; }
+
+    [MaxLength(100, ErrorMessage = "Kategori en fazla 100 karakter olabilir.")]
+    public string? Category { get; set; }
+
+    public ProductUnit Unit { get; set; } = ProductUnit.Piece;
+
+    [MaxLength(1000, ErrorMessage = "Açıklama en fazla 1000 karakter olabilir.")]
+    public string? Description { get; set; }
+
+    public bool IsActive { get; set; } = true;
 
     [Required(ErrorMessage = "Birim üretim süresi zorunludur.")]
     [Range(typeof(decimal), "0.01", "99999999.99", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
@@ -41,4 +57,5 @@ public class SaveProductRequest : IValidatableObject
 }
 
 public record ProductResponse(
-    int Id, string StockCode, string Name, decimal UnitProductionSeconds, DateTimeOffset CreatedAt);
+    int Id, string StockCode, string Name, string? Category, ProductUnit Unit, string? Description,
+    decimal UnitProductionSeconds, bool IsActive, DateTimeOffset CreatedAt);

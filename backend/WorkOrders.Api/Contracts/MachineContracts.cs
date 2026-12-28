@@ -4,7 +4,7 @@ using WorkOrders.Api.Entities;
 
 namespace WorkOrders.Api.Contracts;
 
-public enum MachineSort { Code, Name, Status, CreatedAt }
+public enum MachineSort { Code, Name, Type, Location, Status, NextMaintenanceDate, CreatedAt }
 
 public class MachineQuery : PageQuery
 {
@@ -15,9 +15,14 @@ public class MachineQuery : PageQuery
     public string? Search { get; set; }
 
     public MachineStatus? Status { get; set; }
+    public MachineType? Type { get; set; }
+
+    /// <summary>true ise yalnızca bakım tarihi geçmiş veya yaklaşan makineler.</summary>
+    public bool MaintenanceDue { get; set; }
 }
 
-public class CreateMachineRequest
+/// <summary>Ekleme ve güncellemede ortak alanlar. Durum ayrı bir işlemle, nedeniyle birlikte değişir.</summary>
+public class SaveMachineRequest
 {
     [Required(ErrorMessage = "Makine kodu zorunludur.")]
     [MaxLength(50, ErrorMessage = "Makine kodu en fazla 50 karakter olabilir.")]
@@ -28,13 +33,48 @@ public class CreateMachineRequest
     [MaxLength(200, ErrorMessage = "Makine adı en fazla 200 karakter olabilir.")]
     public string? Name { get; set; }
 
+    public MachineType Type { get; set; } = MachineType.Other;
+
+    [MaxLength(100, ErrorMessage = "Konum en fazla 100 karakter olabilir.")]
+    public string? Location { get; set; }
+
+    [MaxLength(200, ErrorMessage = "Marka ve model en fazla 200 karakter olabilir.")]
+    public string? Model { get; set; }
+
+    [MaxLength(100, ErrorMessage = "Seri numarası en fazla 100 karakter olabilir.")]
+    public string? SerialNumber { get; set; }
+
+    [DateInRange]
+    public DateOnly? NextMaintenanceDate { get; set; }
+}
+
+public class CreateMachineRequest : SaveMachineRequest
+{
     public MachineStatus Status { get; set; } = MachineStatus.Active;
 }
 
-public class UpdateMachineStatusRequest
+public class UpdateMachineStatusRequest : IValidatableObject
 {
     [Required(ErrorMessage = "Durum zorunludur.")]
     public MachineStatus? Status { get; set; }
+
+    [MaxLength(500, ErrorMessage = "Neden en fazla 500 karakter olabilir.")]
+    public string? Reason { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext context)
+    {
+        if (Status is not (null or MachineStatus.Active) && string.IsNullOrWhiteSpace(Reason))
+            yield return new ValidationResult("Makine durdurulurken neden yazılmalıdır.", [nameof(Reason)]);
+    }
 }
 
-public record MachineResponse(int Id, string Code, string Name, MachineStatus Status, DateTimeOffset CreatedAt);
+public record MachineResponse(
+    int Id, string Code, string Name, MachineType Type, string? Location, string? Model, string? SerialNumber,
+    MachineStatus Status, DateOnly? NextMaintenanceDate, bool MaintenanceDue, long? RunningWorkOrderId,
+    DateTimeOffset CreatedAt);
+
+public record MachineStatusChangeResponse(
+    long Id, MachineStatus Status, string? Reason, DateTimeOffset StartedAt, DateTimeOffset? EndedAt);
+
+/// <summary>Makinenin son günlerde hangi durumda ne kadar kaldığı.</summary>
+public record MachineStatusSummaryResponse(int Days, double ActiveSeconds, double PassiveSeconds, double MaintenanceSeconds);

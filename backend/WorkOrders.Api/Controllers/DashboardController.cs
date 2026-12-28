@@ -10,4 +10,9 @@ public class DashboardController(DashboardService dashboard) : ControllerBase
 {
     [HttpGet]
     public Task<DashboardResponse> Get(CancellationToken ct) => dashboard.GetAsync(ct);
+
+    /// <summary>Tarih aralığındaki günlük üretim, fire ve fire nedenleri.</summary>
+    [HttpGet("production")]
+    public Task<ProductionReportResponse> GetProduction([FromQuery] ProductionReportQuery query, CancellationToken ct) =>
+        dashboard.GetProductionAsync(query, ct);
 }

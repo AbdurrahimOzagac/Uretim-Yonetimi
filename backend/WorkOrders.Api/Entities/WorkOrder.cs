@@ -8,6 +8,14 @@ public enum WorkOrderStatus
     Cancelled
 }
 
+public enum WorkOrderPriority
+{
+    Low,
+    Normal,
+    High,
+    Urgent
+}
+
 public class WorkOrder
 {
     public long Id { get; set; }
@@ -18,13 +26,23 @@ public class WorkOrder
     public int ProductId { get; set; }
     public Product Product { get; set; } = null!;
 
+    public WorkOrderPriority Priority { get; set; } = WorkOrderPriority.Normal;
+    public DateOnly? DueDate { get; set; }
+    public string? Note { get; set; }
+
+    /// <summary>Oluşturulduğu andaki birim süre; ürün sonradan değişse de bu işin planı değişmez.</summary>
+    public decimal UnitProductionSeconds { get; set; }
+
     public int TargetQuantity { get; set; }
 
     /// <summary>
-    /// Üretim kayıtlarının toplamı. Her listelemede kayıtları yeniden toplamamak için
+    /// Sağlam üretim toplamı; fire dahil değildir. Her listelemede kayıtları yeniden toplamamak için
     /// burada da tutulur; yalnızca üretim kaydıyla aynı transaction içinde değişmelidir.
     /// </summary>
     public int ProducedQuantity { get; set; }
+
+    /// <summary>Fire toplamı. Hedefe sayılmaz.</summary>
+    public long ScrapQuantity { get; set; }
 
     public WorkOrderStatus Status { get; set; }
 

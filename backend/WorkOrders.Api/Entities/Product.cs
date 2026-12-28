@@ -1,13 +1,28 @@
 namespace WorkOrders.Api.Entities;
 
+/// <summary>Miktarlar tam sayı olduğu için yalnızca sayılabilir birimler vardır.</summary>
+public enum ProductUnit
+{
+    Piece,
+    Set,
+    Package,
+    Box
+}
+
 public class Product
 {
     public int Id { get; set; }
     public required string StockCode { get; set; }
     public required string Name { get; set; }
+    public string? Category { get; set; }
+    public ProductUnit Unit { get; set; }
+    public string? Description { get; set; }
 
-    /// <summary>Bir adet üretmek için gereken süre (saniye).</summary>
+    /// <summary>Bir birim üretmek için gereken süre (saniye).</summary>
     public decimal UnitProductionSeconds { get; set; }
+
+    /// <summary>Kullanımdan kalkan ürün silinmez, pasif yapılır; yeni iş emrinde seçilemez.</summary>
+    public bool IsActive { get; set; } = true;
 
     public DateTimeOffset CreatedAt { get; set; }
 

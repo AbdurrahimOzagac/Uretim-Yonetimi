@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
-import type { MachineStatus, WorkOrderStatus } from '../api/types.ts'
-import { formatNumber, machineStatusLabels, percent, workOrderStatusLabels } from '../lib/format.ts'
+import type { MachineStatus, WorkOrderPriority, WorkOrderStatus } from '../api/types.ts'
+import { formatDay, formatNumber, machineStatusLabels, percent, priorityLabels, workOrderStatusLabels } from '../lib/format.ts'
 import type { SortState } from '../lib/useListParams.ts'
 
 const inputClass =
@@ -58,6 +58,100 @@ export function TextField({ label, error, hint, ...props }: FieldProps & Compone
       />
       <FieldNote id={`${id}-note`} error={error} hint={hint} />
     </div>
+  )
+}
+
+export function SelectField({
+  label,
+  error,
+  hint,
+  options,
+  placeholder,
+  ...props
+}: FieldProps & ComponentProps<'select'> & { options: Record<string, string>; placeholder?: string }) {
+  const id = useId()
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-sm font-medium">
+        {label}
+      </label>
+      <select id={id} {...props} className={inputClass} aria-invalid={error ? true : undefined} aria-describedby={`${id}-note`}>
+        {placeholder && <option value="">{placeholder}</option>}
+        {Object.entries(options).map(([value, text]) => (
+          <option key={value} value={value}>
+            {text}
+          </option>
+        ))}
+      </select>
+      <FieldNote id={`${id}-note`} error={error} hint={hint} />
+    </div>
+  )
+}
+
+export function TextAreaField({ label, error, hint, ...props }: FieldProps & ComponentProps<'textarea'>) {
+  const id = useId()
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-sm font-medium">
+        {label}
+      </label>
+      <textarea id={id} rows={3} {...props} className={inputClass} aria-invalid={error ? true : undefined} aria-describedby={`${id}-note`} />
+      <FieldNote id={`${id}-note`} error={error} hint={hint} />
+    </div>
+  )
+}
+
+/** Liste üstündeki açılır filtre. */
+export function FilterSelect({
+  label,
+  all,
+  options,
+  value,
+  onChange,
+}: {
+  label: string
+  all: string
+  options: Record<string, string>
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className="max-w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm"
+    >
+      <option value="">{all}</option>
+      {Object.entries(options).map(([key, text]) => (
+        <option key={key} value={key}>
+          {text}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+export function FilterCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 text-sm">
+      <input type="checkbox" className="size-4 accent-blue-600" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      {label}
+    </label>
+  )
+}
+
+/** Etiket ve değerlerden oluşan bilgi listesi. */
+export function Facts({ items }: { items: Record<string, ReactNode> }) {
+  return (
+    <dl className="grid grid-cols-2 gap-4 text-sm">
+      {Object.entries(items).map(([label, value]) => (
+        <div key={label}>
+          <dt className="text-slate-500">{label}</dt>
+          <dd className="font-medium break-words">{value || '—'}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
@@ -261,7 +355,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         event.preventDefault()
         onClose()
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-md overflow-visible rounded-lg p-6 shadow-xl backdrop:bg-slate-900/40"
+      className="m-auto w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg p-6 shadow-xl backdrop:bg-slate-900/40"
     >
       <h2 id={titleId} className="mb-4 text-lg font-semibold">
         {title}
@@ -299,6 +393,27 @@ export function StatusBadge({ status }: { status: MachineStatus | WorkOrderStatu
   return (
     <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${statusColors[status]}`}>
       {label}
+    </span>
+  )
+}
+
+const priorityColors: Record<WorkOrderPriority, string> = {
+  Urgent: 'text-red-700 font-semibold',
+  High: 'text-amber-800 font-semibold',
+  Normal: 'text-slate-700',
+  Low: 'text-slate-500',
+}
+
+export function Priority({ value }: { value: WorkOrderPriority }) {
+  return <span className={`whitespace-nowrap ${priorityColors[value]}`}>{priorityLabels[value]}</span>
+}
+
+/** Tarih; süresi geçmişse yanında nedeniyle birlikte kırmızı görünür. */
+export function DateWarning({ date, warning }: { date: string | null; warning?: string | false }) {
+  return (
+    <span className={`whitespace-nowrap ${warning ? 'font-semibold text-red-700' : ''}`}>
+      {formatDay(date)}
+      {warning && <span className="block text-xs">{warning}</span>}
     </span>
   )
 }

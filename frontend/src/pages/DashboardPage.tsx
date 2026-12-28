@@ -1,13 +1,15 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../api/client.ts'
-import type { Dashboard, Paged, WorkOrder } from '../api/types.ts'
-import { Card, PageHeader, Progress, QueryView, Table } from '../components/ui.tsx'
-import WorkOrderRow from '../components/WorkOrderRow.tsx'
-import { formatNumber, percent } from '../lib/format.ts'
+import type { Dashboard, Paged, ProductionReport, WorkOrder } from '../api/types.ts'
+import { Button, Card, PageHeader, Progress, QueryView, Table } from '../components/ui.tsx'
+import WorkOrderTable from '../components/WorkOrderTable.tsx'
+import { dayFromToday, formatDay, formatNumber, formatRate, formatShortDay, percent, scrapReasonLabels } from '../lib/format.ts'
 
 const refetchInterval = 30_000
+const axis = { stroke: '#64748b', tickLine: false, axisLine: false, fontSize: 12 }
 
 export default function DashboardPage() {
   const dashboard = useQuery({
@@ -26,6 +28,7 @@ export default function DashboardPage() {
           </>
         )}
       </QueryView>
+      <ProductionTrend />
       <ActiveOrders />
     </>
   )
@@ -41,6 +44,18 @@ function Summary({ data }: { data: Dashboard }) {
   ]
   return (
     <>
+      <div className="mb-4 grid gap-4 empty:hidden sm:grid-cols-2">
+        {data.overdueOrders > 0 && (
+          <Link to="/work-orders?overdue=true&sort=dueDate&desc=false" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-900 hover:bg-red-100">
+            <strong>{formatNumber(data.overdueOrders)} iş emri gecikti.</strong> Listeyi aç →
+          </Link>
+        )}
+        {data.machinesDueForMaintenance > 0 && (
+          <Link to="/machines?maintenanceDue=true&sort=nextMaintenanceDate&desc=false" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950 hover:bg-amber-100">
+            <strong>{formatNumber(data.machinesDueForMaintenance)} makinenin bakım zamanı geldi.</strong> Listeyi aç →
+          </Link>
+        )}
+      </div>
       <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
         {tiles.map(([label, value, to]) => (
           <Link key={label} to={to} className="rounded-lg border border-slate-200 bg-white p-4 first:col-span-2 md:first:col-span-1 hover:border-slate-400">
@@ -68,7 +83,6 @@ function MachineChart({ machines }: { machines: Dashboard['topMachines'] }) {
     produced: m.producedQuantity,
     remaining: m.targetQuantity - m.producedQuantity,
   }))
-  const axis = { stroke: '#64748b', tickLine: false, axisLine: false, fontSize: 12 }
   return (
     <Card className="mt-4 p-5">
       <h2 className="font-semibold">Makine bazlı üretim</h2>
@@ -112,8 +126,108 @@ function MachineChart({ machines }: { machines: Dashboard['topMachines'] }) {
   )
 }
 
+const ranges = [7, 30, 90]
+
+function ProductionTrend() {
+  const [range, setRange] = useState(() => ({ from: dayFromToday(-29), to: dayFromToday() }))
+  const report = useQuery({
+    queryKey: ['production-report', range],
+    queryFn: () => api.get<ProductionReport>('/dashboard/production', range),
+    placeholderData: keepPreviousData,
+    refetchInterval,
+  })
+  const dateClass = 'rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm'
+  return (
+    <Card className="mt-4 p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold">Günlük üretim ve fire</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          {ranges.map((days) => {
+            const from = dayFromToday(1 - days)
+            const selected = range.from === from && range.to === dayFromToday()
+            return (
+              <Button
+                key={days}
+                variant={selected ? 'primary' : 'secondary'}
+                aria-pressed={selected}
+                className="whitespace-nowrap"
+                onClick={() => setRange({ from, to: dayFromToday() })}
+              >
+                Son {days} gün
+              </Button>
+            )
+          })}
+          <input type="date" aria-label="Başlangıç" className={dateClass} value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
+          <input type="date" aria-label="Bitiş" className={dateClass} value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
+        </div>
+      </div>
+      <QueryView query={report}>{(data) => <TrendChart data={data} />}</QueryView>
+    </Card>
+  )
+}
+
+function TrendChart({ data }: { data: ProductionReport }) {
+  const total = data.quantity + data.scrapQuantity
+  if (total === 0) return <p className="py-10 text-center text-sm text-slate-500">Bu tarihlerde üretim yok.</p>
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap gap-x-8 gap-y-2 text-sm text-slate-600">
+        <span>Sağlam <strong className="text-lg text-slate-900">{formatNumber(data.quantity)}</strong></span>
+        <span>Fire <strong className="text-lg text-slate-900">{formatNumber(data.scrapQuantity)}</strong></span>
+        <span>Fire oranı <strong className="text-lg text-slate-900">{formatRate(data.scrapQuantity, total)}</strong></span>
+      </div>
+      <ResponsiveContainer width="100%" height={280}>
+        <BarChart data={data.days} accessibilityLayer>
+          <CartesianGrid vertical={false} stroke="#e2e8f0" />
+          <XAxis dataKey="date" tickFormatter={formatShortDay} minTickGap={24} {...axis} />
+          <YAxis allowDecimals={false} tickFormatter={formatNumber} width={80} {...axis} />
+          <Tooltip
+            cursor={{ fill: '#f1f5f9' }}
+            formatter={(value) => formatNumber(Number(value))}
+            labelFormatter={(date) => formatDay(String(date))}
+            itemStyle={{ color: '#0f172a' }}
+          />
+          <Legend formatter={(label) => <span className="text-sm text-slate-700">{label}</span>} />
+          <Bar dataKey="quantity" name="Sağlam" stackId="a" fill="#2563eb" maxBarSize={24} isAnimationActive={false} />
+          <Bar dataKey="scrapQuantity" name="Fire" stackId="a" fill="#ea580c" maxBarSize={24} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+      {data.scrapReasons.length > 0 && (
+        <div className="mt-5">
+          <h3 className="mb-2 text-sm font-semibold">Fire nedenleri</h3>
+          <ul className="space-y-2 text-sm">
+            {data.scrapReasons.map(({ reason, quantity }) => (
+              <li key={reason} className="grid grid-cols-[8rem_1fr_auto] items-center gap-3">
+                {scrapReasonLabels[reason]}
+                <span className="h-2 rounded-full bg-slate-100">
+                  <span className="block h-full rounded-full bg-orange-600" style={{ width: `${(quantity / data.scrapReasons[0].quantity) * 100}%` }} />
+                </span>
+                <span className="tabular-nums">{formatNumber(quantity)} ({formatRate(quantity, data.scrapQuantity)})</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <details className="mt-4 text-sm">
+        <summary className="cursor-pointer text-slate-600">Tablo olarak göster</summary>
+        <Table headers={['Gün', 'Sağlam', 'Fire', 'Fire oranı']}>
+          {data.days.map((day) => (
+            <tr key={day.date}>
+              <td>{formatDay(day.date)}</td>
+              <td className="tabular-nums">{formatNumber(day.quantity)}</td>
+              <td className="tabular-nums">{formatNumber(day.scrapQuantity)}</td>
+              <td className="tabular-nums">{formatRate(day.scrapQuantity, day.quantity + day.scrapQuantity)}</td>
+            </tr>
+          ))}
+        </Table>
+      </details>
+    </>
+  )
+}
+
 function ActiveOrders() {
-  const params = { status: 'InProgress', pageSize: 10 }
+  // En acil işler üstte.
+  const params = { status: 'InProgress', pageSize: 10, sort: 'priority', desc: false }
   const orders = useQuery({
     queryKey: ['work-orders', params],
     queryFn: () => api.get<Paged<WorkOrder>>('/work-orders', params),
@@ -125,15 +239,7 @@ function ActiveOrders() {
       <QueryView query={orders}>
         {(data) => (
           <Card>
-            <Table headers={['No', 'Makine', 'Ürün', 'İlerleme', 'İşlem']} empty={data.items.length === 0 && 'Devam eden iş emri yok.'}>
-              {data.items.map((order) => (
-                <WorkOrderRow key={order.id} order={order}>
-                  <td>{order.machineCode}</td>
-                  <td>{order.productName}</td>
-                  <td><Progress produced={order.producedQuantity} target={order.targetQuantity} /></td>
-                </WorkOrderRow>
-              ))}
-            </Table>
+            <WorkOrderTable orders={data.items} empty="Devam eden iş emri yok." />
             {data.totalCount > data.items.length && (
               <Link to="/work-orders?status=InProgress" className="block border-t border-slate-200 px-4 py-3 text-sm text-blue-700 underline underline-offset-2">
                 Tümünü gör ({formatNumber(data.totalCount)})

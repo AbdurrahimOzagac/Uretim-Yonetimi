@@ -12,11 +12,17 @@ public class MachineConfiguration : IEntityTypeConfiguration<Machine>
         builder.ToTable("machines", t =>
         {
             t.HasCheckConstraint("ck_machines_status", "status IN ('Active', 'Passive', 'Maintenance')");
+            t.HasCheckConstraint("ck_machines_type",
+                "type IN ('Press', 'Cnc', 'Lathe', 'Milling', 'Welding', 'Assembly', 'Other')");
             t.HasCheckConstraint("ck_machines_not_blank", "btrim(code) <> '' AND btrim(name) <> ''");
         });
 
         builder.Property(m => m.Code).HasMaxLength(50);
         builder.Property(m => m.Name).HasMaxLength(200);
+        builder.Property(m => m.Type).HasConversion<string>().HasMaxLength(20);
+        builder.Property(m => m.Location).HasMaxLength(100);
+        builder.Property(m => m.Model).HasMaxLength(200);
+        builder.Property(m => m.SerialNumber).HasMaxLength(100);
         builder.Property(m => m.Status).HasConversion<string>().HasMaxLength(20);
         builder.Property(m => m.CreatedAt).HasDefaultValueSql("now()");
 

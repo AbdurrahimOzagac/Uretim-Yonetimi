@@ -5,26 +5,18 @@ import { Controller, useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { z } from 'zod'
 import { api } from '../api/client.ts'
-import type { Machine, Paged, Product, WorkOrder, WorkOrderStatus } from '../api/types.ts'
+import type { Machine, Paged, Product, WorkOrder } from '../api/types.ts'
 import SearchSelect, { type Option } from '../components/SearchSelect.tsx'
-import WorkOrderRow from '../components/WorkOrderRow.tsx'
 import {
-  Button, Card, ErrorMessage, FormActions, Modal, PageHeader, Pagination, Progress, QueryView, SearchInput, StatusBadge, Table, TextField,
+  Button, Card, ErrorMessage, FilterCheckbox, FilterSelect, FormActions, Modal, PageHeader, Pagination, QueryView, SearchInput, SelectField,
+  TextAreaField, TextField,
 } from '../components/ui.tsx'
-import { formatDate, machineStatusLabels, workOrderStatusLabels } from '../lib/format.ts'
-import { quantityField, showServerError } from '../lib/forms.ts'
+import WorkOrderTable from '../components/WorkOrderTable.tsx'
+import { dayFromToday, machineStatusLabels, priorityLabels, workOrderStatusLabels } from '../lib/format.ts'
+import { optionalDay, optionalText, quantityField, showServerError } from '../lib/forms.ts'
 import { useListParams } from '../lib/useListParams.ts'
 
-const headers = [
-  { label: 'No', sort: 'id' },
-  { label: 'Makine', sort: 'machine' },
-  { label: 'Ürün', sort: 'product' },
-  { label: 'Durum', sort: 'status' },
-  { label: 'İlerleme', sort: 'progress' },
-  { label: 'Oluşturulma', sort: 'createdAt' },
-  'İşlem',
-]
-const sorts = ['id', 'machine', 'product', 'status', 'progress', 'createdAt']
+const sorts = ['id', 'machine', 'product', 'priority', 'dueDate', 'status', 'progress']
 const defaultSort = { sort: 'id', desc: true }
 
 export default function WorkOrdersPage() {
@@ -32,9 +24,12 @@ export default function WorkOrdersPage() {
   const [creating, setCreating] = useState(false)
   const search = get('search')
   const status = get('status') in workOrderStatusLabels ? get('status') : ''
+  const priority = get('priority') in priorityLabels ? get('priority') : ''
+  const overdue = get('overdue') === 'true'
+  const params = { page, search, status, priority, overdue: overdue || undefined, ...sorting }
   const orders = useQuery({
-    queryKey: ['work-orders', { page, search, status, ...sorting }],
-    queryFn: () => api.get<Paged<WorkOrder>>('/work-orders', { page, search, status, ...sorting }),
+    queryKey: ['work-orders', params],
+    queryFn: () => api.get<Paged<WorkOrder>>('/work-orders', params),
     placeholderData: keepPreviousData,
   })
 
@@ -43,40 +38,22 @@ export default function WorkOrdersPage() {
       <PageHeader title="İş Emirleri">
         <Button onClick={() => setCreating(true)}>İş emri oluştur</Button>
       </PageHeader>
-      <div className="mb-4 flex flex-wrap gap-3">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <SearchInput label="Numara, makine veya ürün ara" value={search} onChange={(value) => setFilter('search', value)} />
-        <select
-          aria-label="Durum filtresi"
-          className="rounded-md border border-slate-300 bg-white px-2 py-2 text-sm"
-          value={status}
-          onChange={(e) => setFilter('status', e.target.value)}
-        >
-          <option value="">Tüm durumlar</option>
-          {(Object.entries(workOrderStatusLabels) as [WorkOrderStatus, string][]).map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
-        </select>
+        <FilterSelect label="Durum filtresi" all="Tüm durumlar" options={workOrderStatusLabels} value={status} onChange={(value) => setFilter('status', value)} />
+        <FilterSelect label="Öncelik filtresi" all="Tüm öncelikler" options={priorityLabels} value={priority} onChange={(value) => setFilter('priority', value)} />
+        <FilterCheckbox label="Gecikenler" checked={overdue} onChange={(checked) => setFilter('overdue', checked ? 'true' : '')} />
       </div>
 
       <QueryView query={orders}>
         {(data) => (
           <Card>
-            <Table
-              headers={headers}
+            <WorkOrderTable
+              orders={data.items}
               sorting={sorting}
               onSort={toggleSort}
-              empty={data.items.length === 0 && (search || status ? 'Bu filtrelere uyan iş emri yok.' : 'Henüz iş emri yok.')}
-            >
-              {data.items.map((order) => (
-                <WorkOrderRow key={order.id} order={order}>
-                  <td>{order.machineCode}<div className="text-slate-500">{order.machineName}</div></td>
-                  <td>{order.productStockCode}<div className="text-slate-500">{order.productName}</div></td>
-                  <td><StatusBadge status={order.status} /></td>
-                  <td><Progress produced={order.producedQuantity} target={order.targetQuantity} /></td>
-                  <td className="whitespace-nowrap text-slate-600">{formatDate(order.createdAt)}</td>
-                </WorkOrderRow>
-              ))}
-            </Table>
+              empty={search || status || priority || overdue ? 'Bu filtrelere uyan iş emri yok.' : 'Henüz iş emri yok.'}
+            />
             <Pagination {...data} onChange={setPage} />
           </Card>
         )}
@@ -97,7 +74,7 @@ async function searchMachines(search: string): Promise<Option[]> {
 }
 
 async function searchProducts(search: string): Promise<Option[]> {
-  const { items } = await api.get<Paged<Product>>('/products', { search })
+  const { items } = await api.get<Paged<Product>>('/products', { search, isActive: true })
   return items.map((p) => ({ id: p.id, label: `${p.stockCode} · ${p.name}` }))
 }
 
@@ -108,6 +85,9 @@ const schema = z.object({
   machineId: option('Makine seçilmelidir.'),
   productId: option('Ürün seçilmelidir.'),
   targetQuantity: quantityField,
+  priority: z.string(),
+  dueDate: optionalDay,
+  note: optionalText(1000),
 })
 
 function CreateWorkOrderModal({ onClose }: { onClose: () => void }) {
@@ -115,7 +95,7 @@ function CreateWorkOrderModal({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
   const { register, control, handleSubmit, setError, formState } = useForm({
     resolver: zodResolver(schema),
-    defaultValues: { machineId: undefined, productId: undefined, targetQuantity: '' },
+    defaultValues: { machineId: undefined, productId: undefined, targetQuantity: '', priority: 'Normal', dueDate: '', note: '' },
   })
   const { errors } = formState
 
@@ -125,7 +105,7 @@ function CreateWorkOrderModal({ onClose }: { onClose: () => void }) {
       void queryClient.invalidateQueries()
       navigate(`/work-orders/${order.id}`)
     } catch (error) {
-      showServerError(error, ['machineId', 'productId', 'targetQuantity'], setError)
+      showServerError(error, ['machineId', 'productId', 'targetQuantity', 'dueDate', 'note'], setError)
     }
   })
 
@@ -136,7 +116,7 @@ function CreateWorkOrderModal({ onClose }: { onClose: () => void }) {
           control={control}
           name="machineId"
           render={({ field }) => (
-            <SearchSelect label="Makine" placeholder="Kod veya ad yazın" source="machines" search={searchMachines}
+            <SearchSelect label="Makine *" placeholder="Kod veya ad yazın" source="machines" search={searchMachines}
               value={field.value} onChange={field.onChange} error={errors.machineId?.message} />
           )}
         />
@@ -144,12 +124,17 @@ function CreateWorkOrderModal({ onClose }: { onClose: () => void }) {
           control={control}
           name="productId"
           render={({ field }) => (
-            <SearchSelect label="Ürün" placeholder="Stok kodu veya ad yazın" source="products" search={searchProducts}
+            <SearchSelect label="Ürün *" placeholder="Stok kodu veya ad yazın" source="products" search={searchProducts}
               value={field.value} onChange={field.onChange} error={errors.productId?.message} />
           )}
         />
-        <TextField label="Hedef miktar (adet)" inputMode="numeric" placeholder="1000"
+        <TextField label="Hedef miktar *" inputMode="numeric" placeholder="1000"
           error={errors.targetQuantity?.message} {...register('targetQuantity')} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SelectField label="Öncelik" options={priorityLabels} {...register('priority')} />
+          <TextField label="Termin" type="date" min={dayFromToday()} error={errors.dueDate?.message} {...register('dueDate')} />
+        </div>
+        <TextAreaField label="Not" rows={2} placeholder="Operatörün bilmesi gerekenler" error={errors.note?.message} {...register('note')} />
         {errors.root && <ErrorMessage message={errors.root.message!} />}
         <FormActions pending={formState.isSubmitting} submitLabel="Oluştur" onClose={onClose} />
       </form>

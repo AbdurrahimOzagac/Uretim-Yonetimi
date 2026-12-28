@@ -1,0 +1,143 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { api } from '../api/client.ts'
+import type { Machine, MachineStatusChange, MachineStatusSummary, Paged, WorkOrder } from '../api/types.ts'
+import { MachineModal, MachineStatusModal } from '../components/MachineModals.tsx'
+import { Button, Card, DateWarning, Facts, PageHeader, Pagination, QueryView, StatusBadge, Table } from '../components/ui.tsx'
+import WorkOrderTable from '../components/WorkOrderTable.tsx'
+import { formatDate, formatDuration, machineTypeLabels } from '../lib/format.ts'
+
+export default function MachineDetailPage() {
+  const { id = '' } = useParams()
+  const machine = useQuery({
+    queryKey: ['machines', id],
+    queryFn: () => api.get<Machine>(`/machines/${encodeURIComponent(id)}`),
+  })
+  return (
+    <>
+      <Link to="/machines" className="mb-4 inline-block text-sm text-blue-700 underline underline-offset-2">
+        ← Makineler
+      </Link>
+      <QueryView query={machine}>{(data) => <Detail key={data.id} machine={data} />}</QueryView>
+    </>
+  )
+}
+
+function Detail({ machine }: { machine: Machine }) {
+  const [modal, setModal] = useState<'edit' | 'status' | null>(null)
+  const summary = useQuery({
+    queryKey: ['machines', String(machine.id), 'summary'],
+    queryFn: () => api.get<MachineStatusSummary>(`/machines/${machine.id}/status-summary`),
+  })
+
+  return (
+    <>
+      <PageHeader title={`${machine.code} · ${machine.name}`}>
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusBadge status={machine.status} />
+          <Button onClick={() => setModal('status')}>Durumu değiştir</Button>
+          <Button variant="secondary" onClick={() => setModal('edit')}>Düzenle</Button>
+        </div>
+      </PageHeader>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="p-5 lg:col-span-2">
+          <Facts
+            items={{
+              Tip: machineTypeLabels[machine.type],
+              Konum: machine.location,
+              'Marka / model': machine.model,
+              'Seri no': machine.serialNumber,
+              'Sonraki bakım': <DateWarning date={machine.nextMaintenanceDate} warning={machine.maintenanceDue && 'Bakım zamanı'} />,
+              'Üzerindeki iş': machine.runningWorkOrderId && (
+                <Link to={`/work-orders/${machine.runningWorkOrderId}`} className="text-blue-700 underline underline-offset-2">
+                  #{machine.runningWorkOrderId}
+                </Link>
+              ),
+            }}
+          />
+        </Card>
+        <Card className="p-5">
+          <h2 className="mb-4 font-semibold">Son 30 gün</h2>
+          <QueryView query={summary}>
+            {(data) => (
+              <Facts
+                items={{
+                  Aktif: formatDuration(data.activeSeconds),
+                  Bakımda: formatDuration(data.maintenanceSeconds),
+                  Pasif: formatDuration(data.passiveSeconds),
+                }}
+              />
+            )}
+          </QueryView>
+        </Card>
+      </div>
+
+      <Orders machineId={machine.id} />
+      <StatusHistory machineId={machine.id} />
+
+      {modal === 'edit' && <MachineModal machine={machine} onClose={() => setModal(null)} />}
+      {modal === 'status' && <MachineStatusModal machine={machine} onClose={() => setModal(null)} />}
+    </>
+  )
+}
+
+function Orders({ machineId }: { machineId: number }) {
+  const [page, setPage] = useState(1)
+  const params = { machineId, page, pageSize: 10 }
+  const orders = useQuery({
+    queryKey: ['work-orders', params],
+    queryFn: () => api.get<Paged<WorkOrder>>('/work-orders', params),
+    placeholderData: keepPreviousData,
+  })
+  return (
+    <section className="mt-8">
+      <h2 className="mb-3 text-lg font-semibold">Bu makinenin iş emirleri</h2>
+      <QueryView query={orders}>
+        {(data) => (
+          <Card>
+            <WorkOrderTable orders={data.items} empty="Bu makineye iş emri açılmadı." />
+            <Pagination {...data} onChange={setPage} />
+          </Card>
+        )}
+      </QueryView>
+    </section>
+  )
+}
+
+function StatusHistory({ machineId }: { machineId: number }) {
+  const [page, setPage] = useState(1)
+  const history = useQuery({
+    queryKey: ['machines', String(machineId), 'history', page],
+    queryFn: () => api.get<Paged<MachineStatusChange>>(`/machines/${machineId}/status-changes`, { page, pageSize: 10 }),
+    placeholderData: keepPreviousData,
+  })
+  return (
+    <section className="mt-8">
+      <h2 className="mb-3 text-lg font-semibold">Durum geçmişi</h2>
+      <QueryView query={history}>
+        {(data) => (
+          <Card>
+            <Table headers={['Durum', 'Neden', 'Başlangıç', 'Bitiş', 'Süre']}>
+              {data.items.map((change) => (
+                <tr key={change.id}>
+                  <td><StatusBadge status={change.status} /></td>
+                  <td>{change.reason ?? '—'}</td>
+                  <td className="whitespace-nowrap">{formatDate(change.startedAt)}</td>
+                  <td className="whitespace-nowrap">{change.endedAt ? formatDate(change.endedAt) : 'Sürüyor'}</td>
+                  <td className="whitespace-nowrap">
+                    {formatDuration(
+                      ((change.endedAt ? Date.parse(change.endedAt) : history.dataUpdatedAt) - Date.parse(change.startedAt)) / 1000,
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </Table>
+            <Pagination {...data} onChange={setPage} />
+          </Card>
+        )}
+      </QueryView>
+    </section>
+  )
+}

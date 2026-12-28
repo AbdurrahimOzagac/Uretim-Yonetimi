@@ -7,6 +7,7 @@ namespace WorkOrders.Api.Data;
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     public DbSet<Machine> Machines => Set<Machine>();
+    public DbSet<MachineStatusChange> MachineStatusChanges => Set<MachineStatusChange>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
     public DbSet<ProductionRecord> ProductionRecords => Set<ProductionRecord>();
