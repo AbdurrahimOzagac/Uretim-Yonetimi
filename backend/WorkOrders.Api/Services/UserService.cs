@@ -55,22 +55,36 @@ public class UserService(
     {
         var list = db.Users.AsNoTracking();
         if (query.IsActive is { } active) list = list.Where(u => u.IsActive == active);
-        if (query.Role is { } role)
-        {
-            var name = role.ToString();
-            list = list.Where(u => db.UserRoles.Any(ur => ur.UserId == u.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == name)));
-        }
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var pattern = SearchText.Contains(query.Search);
-            list = list.Where(u => EF.Functions.Like(u.SearchText, pattern, SearchText.Escape));
-        }
-        return list.OrderBy(u => u.UserName).ToPagedResultAsync(query, ToResponse(), ct);
+        return Filter(list, query.Role, query.Search).OrderBy(u => u.UserName).ToPagedResultAsync(query, ToResponse(), ct);
     }
 
-    public Task<List<OperatorResponse>> ListOperatorsAsync(CancellationToken ct) =>
-        db.Producers().OrderBy(u => u.FullName).ThenBy(u => u.Id)
-            .Select(u => new OperatorResponse(u.Id, u.FullName)).ToListAsync(ct);
+    private IQueryable<User> Filter(IQueryable<User> list, Role? role, string? search)
+    {
+        if (role is { } wanted)
+        {
+            var name = wanted.ToString();
+            list = list.Where(u => db.UserRoles.Any(ur => ur.UserId == u.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == name)));
+        }
+        if (string.IsNullOrWhiteSpace(search)) return list;
+        var pattern = SearchText.Contains(search);
+        return list.Where(u => EF.Functions.Like(u.SearchText, pattern, SearchText.Escape));
+    }
+
+    public async Task<PagedResult<OperatorResponse>> ListOperatorsAsync(OperatorQuery query, CancellationToken ct)
+    {
+        var open = db.WorkOrders.Where(w => w.Status == WorkOrderStatus.Pending || w.Status == WorkOrderStatus.InProgress);
+        var list = Filter(db.Producers().AsNoTracking(), query.Role, query.Search);
+        if (query.Idle) list = list.Where(u => !open.Any(w => w.AssignedToId == u.Id));
+
+        var page = await list.OrderBy(u => EF.Functions.Collate(u.FullName, Sorting.TurkishCollation)).ThenBy(u => u.Id)
+            .ToPagedResultAsync(query, u => new OperatorResponse(u.Id, u.FullName, 0), ct);
+
+        // Açık işler tek seferde sayılır; kişi başına saymak o kişinin yıllar boyu yaptığı bütün işleri okurdu.
+        var ids = page.Items.Select(o => (int?)o.Id).ToList();
+        var counts = await open.Where(w => ids.Contains(w.AssignedToId)).GroupBy(w => w.AssignedToId!.Value)
+            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        return page with { Items = page.Items.Select(o => o with { OpenOrders = counts.GetValueOrDefault(o.Id) }).ToList() };
+    }
 
     public async Task<UserResponse> GetAsync(int id, CancellationToken ct) =>
         await db.Users.Where(u => u.Id == id).Select(ToResponse()).SingleOrDefaultAsync(ct) ?? throw NotFound();

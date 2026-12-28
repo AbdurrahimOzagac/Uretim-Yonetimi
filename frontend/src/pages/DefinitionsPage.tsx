@@ -2,26 +2,28 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { z } from 'zod'
 import { api } from '../api/client.ts'
 import type { Definition, Permission } from '../api/types.ts'
+import MachineList from '../components/MachineList.tsx'
+import ProductList from '../components/ProductList.tsx'
 import { Button, Card, ErrorMessage, FormActions, Modal, PageHeader, QueryView, Table, TextField } from '../components/ui.tsx'
 import { useDefinitions, type DefinitionList } from '../lib/definitions.ts'
 import { formatNumber } from '../lib/format.ts'
 import { showServerError } from '../lib/forms.ts'
 import { useCan } from '../lib/session.ts'
 
-type Texts = { title: string; one: string; example: string; usage: string; unit: string; usersOf: (id: number) => string; permission: Permission }
+type Texts = { title: string; one: string; example: string; usage: string; unit: string; permission: Permission }
 
 const pages: Record<DefinitionList, Texts> = {
   'machine-types': {
     title: 'Makine Tipleri', one: 'Makine tipi', example: 'Lazer kesim', usage: 'Makine sayısı', unit: 'makine',
-    usersOf: (id) => `/machines?type=${id}`, permission: 'ManageMachines',
+    permission: 'ManageMachines',
   },
   'product-categories': {
     title: 'Ürün Kategorileri', one: 'Kategori', example: 'Bağlantı elemanı', usage: 'Ürün sayısı', unit: 'ürün',
-    usersOf: (id) => `/products?category=${id}`, permission: 'Plan',
+    permission: 'Plan',
   },
 }
 
@@ -44,13 +46,13 @@ export default function DefinitionsPage({ list }: { list: DefinitionList }) {
             <Table headers={['Ad', texts.usage, ...(canEdit ? ['İşlem'] : [])]} empty={data.length === 0 && 'Henüz kayıt yok.'}>
               {data.map((definition) => (
                 <tr key={definition.id}>
-                  <td className="font-medium">{definition.name}</td>
+                  <td className="font-medium">
+                    <Link to={`/${list}/${definition.id}`} className="text-blue-700 underline underline-offset-2">{definition.name}</Link>
+                  </td>
                   <td className="tabular-nums">
-                    {definition.usageCount > 0 ? (
-                      <Link to={texts.usersOf(definition.id)} className="text-blue-700 underline underline-offset-2">
-                        {formatNumber(definition.usageCount)} {texts.unit}
-                      </Link>
-                    ) : <span className="text-slate-500">Kullanılmıyor</span>}
+                    {definition.usageCount > 0
+                      ? `${formatNumber(definition.usageCount)} ${texts.unit}`
+                      : <span className="text-slate-500">Kullanılmıyor</span>}
                   </td>
                   {canEdit && (
                     <td>
@@ -71,6 +73,35 @@ export default function DefinitionsPage({ list }: { list: DefinitionList }) {
 
       {editing && <DefinitionModal list={list} definition={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       {deleting && <DeleteModal list={list} definition={deleting} onClose={() => setDeleting(null)} />}
+    </>
+  )
+}
+
+/** Tek tip veya kategori: adı ve onu kullanan makineler ya da ürünler. */
+export function DefinitionDetailPage({ list }: { list: DefinitionList }) {
+  const texts = pages[list]
+  const id = Number(useParams().id)
+  const [editing, setEditing] = useState(false)
+  const definitions = useDefinitions(list)
+  const canEdit = useCan(texts.permission)
+  return (
+    <>
+      <Link to={`/${list}`} className="mb-4 inline-block text-sm text-blue-700 underline underline-offset-2">← {texts.title}</Link>
+      <QueryView query={definitions}>
+        {(data) => {
+          const definition = data.find((d) => d.id === id)
+          if (!definition) return <PageHeader title={`${texts.one} bulunamadı`} />
+          return (
+            <>
+              <PageHeader title={definition.name}>
+                {canEdit && <Button variant="secondary" onClick={() => setEditing(true)}>Düzenle</Button>}
+              </PageHeader>
+              {list === 'machine-types' ? <MachineList key={id} typeId={id} /> : <ProductList key={id} categoryId={id} />}
+              {editing && <DefinitionModal list={list} definition={definition} onClose={() => setEditing(false)} />}
+            </>
+          )
+        }}
+      </QueryView>
     </>
   )
 }

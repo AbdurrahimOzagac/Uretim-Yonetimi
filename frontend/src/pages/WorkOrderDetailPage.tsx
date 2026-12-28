@@ -6,6 +6,7 @@ import { Link, useLocation, useParams } from 'react-router'
 import { z } from 'zod'
 import { ApiError, api } from '../api/client.ts'
 import type { Paged, ProductionRecord, WorkOrder, WorkOrderRun } from '../api/types.ts'
+import SearchSelect, { type Option } from '../components/SearchSelect.tsx'
 import {
   Button, Card, DateWarning, ErrorMessage, Facts, FormActions, Modal, PageHeader, Pagination, Priority, Progress, QueryView, SelectField,
   StatusBadge, Table, TextAreaField, TextField,
@@ -14,6 +15,7 @@ import {
   formatDate, formatDuration, formatNumber, formatRate, priorityLabels, productUnitLabels, scrapReasonLabels,
 } from '../lib/format.ts'
 import { optionalDay, optionalQuantity, optionalText, showServerError } from '../lib/forms.ts'
+import { operatorFilters, searchOperators } from '../lib/options.ts'
 import { usePermissions } from '../lib/session.ts'
 import { newUuid } from '../lib/uuid.ts'
 
@@ -251,41 +253,37 @@ function ReasonModal({ title, text, label, placeholder, submitLabel, field, path
 
 function AssignModal({ order, onClose }: { order: WorkOrder; onClose: () => void }) {
   const queryClient = useQueryClient()
-  const operators = useQuery({
-    queryKey: ['operators'],
-    queryFn: () => api.get<{ id: number; fullName: string }[]>('/users/operators'),
-  })
-  const [userId, setUserId] = useState(String(order.assignedToId ?? ''))
+  const [operator, setOperator] = useState<Option | undefined>(
+    order.assignedToId ? { id: order.assignedToId, label: order.assignedToName ?? '' } : undefined,
+  )
   const save = useMutation({
-    mutationFn: () => api.put(`/work-orders/${order.id}/assignment`, { userId: userId ? Number(userId) : null }),
+    mutationFn: (userId: number | null) => api.put(`/work-orders/${order.id}/assignment`, { userId }),
     onSuccess: onClose,
     onSettled: () => queryClient.invalidateQueries(),
   })
   return (
     <Modal title="Operatör ata" onClose={onClose}>
-      <QueryView query={operators}>
-        {(data) => (
-          <form
-            className="space-y-3"
-            onSubmit={(event) => {
-              event.preventDefault()
-              save.mutate()
-            }}
-          >
-            {/* Değer Map'ten gelir: nesne anahtarları sayı olunca alfabetik sıra bozulurdu. */}
-            <SelectField
-              label="Operatör"
-              placeholder="Atanmadı"
-              options={new Map(data.map((user) => [String(user.id), user.fullName]))}
-              value={userId}
-              onChange={(event) => setUserId(event.target.value)}
-              hint="Atama yol gösterir; başka bir operatör de işi başlatabilir."
-            />
-            {save.error && <ErrorMessage message={save.error.message} />}
-            <FormActions pending={save.isPending} submitLabel="Kaydet" onClose={onClose} />
-          </form>
-        )}
-      </QueryView>
+      {/* Açılan liste pencerenin altından taşmasın diye yer bırakılır. */}
+      <form
+        className="flex min-h-112 flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (operator) save.mutate(operator.id)
+        }}
+      >
+        <SearchSelect label="Operatör" placeholder="Listeden seçin veya ad yazın" source="operators" search={searchOperators} filters={operatorFilters}
+          value={operator} onChange={setOperator} />
+        <p className="text-sm text-slate-500">Atama yol gösterir; başka bir operatör de işi başlatabilir.</p>
+        {save.error && <ErrorMessage message={save.error.message} />}
+        <div className="mt-auto flex flex-wrap justify-end gap-2 pt-2">
+          {/* Kutuyu boş bırakmak atamayı silmez; yarım yazılmış ad yüzünden iş sahipsiz kalmasın. */}
+          {order.assignedToId && (
+            <Button variant="secondary" className="mr-auto" disabled={save.isPending} onClick={() => save.mutate(null)}>Atamayı kaldır</Button>
+          )}
+          <Button variant="secondary" disabled={save.isPending} onClick={onClose}>Vazgeç</Button>
+          <Button type="submit" disabled={save.isPending || !operator}>{save.isPending ? 'Kaydediliyor…' : 'Kaydet'}</Button>
+        </div>
+      </form>
     </Modal>
   )
 }

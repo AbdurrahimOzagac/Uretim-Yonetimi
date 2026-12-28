@@ -47,12 +47,12 @@ function Detail({ machine }: { machine: Machine }) {
         <Card className="p-5 lg:col-span-2">
           <Facts
             items={{
-              Tip: machine.type,
+              Tip: machine.typeId && <Link to={`/machine-types/${machine.typeId}`} className="text-blue-700 underline underline-offset-2">{machine.type}</Link>,
               Konum: machine.location,
               'Marka / model': machine.model,
               'Seri no': machine.serialNumber,
               'Sonraki bakım': <DateWarning date={machine.nextMaintenanceDate} warning={machine.maintenanceDue && 'Bakım zamanı'} />,
-              'IoT cihazı': machine.deviceId && (
+              'IoT cihazı': machine.deviceId && !can('Monitor') ? machine.deviceId : machine.deviceId && (
                 <Link to={`/live/${machine.id}`} className="text-blue-700 underline underline-offset-2">{machine.deviceId} · canlı izle</Link>
               ),
               'Üzerindeki iş': machine.runningWorkOrderId && (

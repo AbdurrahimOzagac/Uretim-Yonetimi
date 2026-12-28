@@ -9,7 +9,7 @@ export type Role = 'Operator' | 'ShiftLead' | 'Planner' | 'Maintenance' | 'Manag
 
 export type Permission =
   | 'View' | 'Produce' | 'VoidAny' | 'ShortClose' | 'AssignOperators' | 'Plan' | 'StopMachines' | 'ManageMachines'
-  | 'ViewReports' | 'CompareOperators' | 'ViewAudit' | 'ManageUsers'
+  | 'ViewReports' | 'CompareOperators' | 'ViewAudit' | 'ManageUsers' | 'Monitor'
 
 export type Me = {
   id: number
@@ -19,6 +19,9 @@ export type Me = {
   roles: Role[]
   permissions: Permission[]
 }
+
+/** openOrders: üzerindeki bekleyen ve devam eden iş sayısı. */
+export type OperatorOption = { id: number; fullName: string; openOrders: number }
 
 export type User = {
   id: number

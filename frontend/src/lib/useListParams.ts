@@ -32,6 +32,14 @@ export function useListParams(defaultSort: SortState, sorts: string[]) {
         current.set('page', String(next))
         return current
       }),
+    clearFilters: (names: string[]) =>
+      setParams(
+        (current) => {
+          for (const name of [...names, 'page']) current.delete(name)
+          return current
+        },
+        { replace: true },
+      ),
     /** Filtre değişince ilk sayfaya dönülür. */
     setFilter: (name: string, value: string) =>
       setParams(

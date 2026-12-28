@@ -67,6 +67,18 @@ public class UserQuery : PageQuery
     public bool? IsActive { get; set; }
 }
 
+public class OperatorQuery : PageQuery
+{
+    /// <summary>Ad veya kullanıcı adı.</summary>
+    [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
+    public string? Search { get; set; }
+
+    public Role? Role { get; set; }
+
+    /// <summary>true ise yalnızca üzerinde açık iş emri olmayanlar.</summary>
+    public bool Idle { get; set; }
+}
+
 public class AuditQuery : PageQuery
 {
     public AuditSubject? Subject { get; set; }
@@ -81,7 +93,8 @@ public record UserResponse(
     int Id, string UserName, string FullName, bool IsActive, bool MustChangePassword,
     IReadOnlyList<string> Roles, DateTimeOffset CreatedAt);
 
-public record OperatorResponse(int Id, string FullName);
+/// <param name="OpenOrders">Üzerindeki bekleyen ve devam eden iş emri sayısı.</param>
+public record OperatorResponse(int Id, string FullName, int OpenOrders);
 
 /// <param name="Changes">Değişen alanların eski ve yeni değerleri (JSON).</param>
 public record AuditEntryResponse(

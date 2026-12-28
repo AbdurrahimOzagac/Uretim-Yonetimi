@@ -1,9 +1,11 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useEffect, useId, useState } from 'react'
-import { FieldNote } from './ui.tsx'
+import { useEffect, useId, useRef, useState } from 'react'
+import { FieldNote, FilterSelect } from './ui.tsx'
 
 export type Option = { id: number; label: string; note?: string }
 export type OptionPage = { options: Option[]; hasNext: boolean }
+
+export type OptionFilter = { name: string; label: string; all: string; options: Record<string, string> | Map<string, string> }
 
 type Props = {
   label: string
@@ -12,17 +14,21 @@ type Props = {
   onChange: (value: Option | undefined) => void
   /** Cache anahtarı; her seçim listesi için farklı olmalıdır. */
   source: string
-  search: (text: string, page: number) => Promise<OptionPage>
+  search: (text: string, page: number, filters: Record<string, string>) => Promise<OptionPage>
+  /** Kutunun üstündeki açılır filtreler; seçilenler aramayla birlikte sunucuya gider. */
+  filters?: OptionFilter[]
   error?: string
 }
 
 /** Binlerce kayıt arasından seçim: hepsini indirmek yerine yazdıkça sunucuda arar, kaydırdıkça devamını getirir. */
-export default function SearchSelect({ label, placeholder, value, onChange, source, search, error }: Props) {
+export default function SearchSelect({ label, placeholder, value, onChange, source, search, filters, error }: Props) {
   const id = useId()
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
+  const [chosen, setChosen] = useState<Record<string, string>>({})
+  const input = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), 250)
@@ -35,8 +41,8 @@ export default function SearchSelect({ label, placeholder, value, onChange, sour
   }, [active, open, id])
 
   const { data, error: loadError, hasNextPage, isFetching, fetchNextPage } = useInfiniteQuery({
-    queryKey: ['options', source, query],
-    queryFn: ({ pageParam }) => search(query, pageParam),
+    queryKey: ['options', source, query, chosen],
+    queryFn: ({ pageParam }) => search(query, pageParam, chosen),
     initialPageParam: 1,
     getNextPageParam: (last, pages) => (last.hasNext ? pages.length + 1 : undefined),
     enabled: open,
@@ -58,8 +64,22 @@ export default function SearchSelect({ label, placeholder, value, onChange, sour
       <label htmlFor={id} className="mb-1 block text-sm font-medium">
         {label}
       </label>
+      {filters && (
+        <div className="mb-2 flex gap-2 [&>*]:min-w-0 [&>*]:grow">
+          {filters.map((filter) => (
+            <FilterSelect key={filter.name} label={filter.label} all={filter.all} options={filter.options} value={chosen[filter.name] ?? ''}
+              onChange={(next) => {
+                setChosen({ ...chosen, [filter.name]: next })
+                setActive(0)
+                // Sonuç hemen görünsün.
+                input.current?.focus()
+              }} />
+          ))}
+        </div>
+      )}
       <div className="relative">
       <input
+        ref={input}
         id={id}
         role="combobox"
         autoComplete="off"

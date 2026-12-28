@@ -164,6 +164,35 @@ public class WorkflowTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Operators_AreSearchedAndFilteredOnServer()
+    {
+        var name = $"i{Guid.NewGuid():N}"[..12];
+        await api.CreateUserAsync($"{name}-a", Role.Operator);
+        await api.CreateUserAsync($"{name}-b", Role.ShiftLead);
+        await api.CreateUserAsync($"{name}-c", Role.Planner);
+
+        async Task<PagedResult<OperatorResponse>> FindAsync(string filter = "") =>
+            (await Lead.GetFromJsonAsync<PagedResult<OperatorResponse>>($"/api/users/operators?search={name.ToUpperInvariant()}{filter}", ApiFixture.Json))!;
+
+        // Planlamacı üretim giremez, listede yoktur.
+        var all = await FindAsync();
+        Assert.Equal([$"{name}-a", $"{name}-b"], all.Items.Select(o => o.FullName));
+        Assert.All(all.Items, o => Assert.Equal(0, o.OpenOrders));
+        Assert.Equal($"{name}-b", Assert.Single((await FindAsync("&role=ShiftLead")).Items).FullName);
+        Assert.Empty((await FindAsync("&role=Planner")).Items);
+        Assert.Equal($"{name}-b", Assert.Single((await FindAsync("&page=2&pageSize=1")).Items).FullName);
+
+        var order = await CreateOrderAsync(start: false);
+        await Lead.PutAsJsonAsync($"/api/work-orders/{order.Id}/assignment", new { userId = all.Items[0].Id });
+        Assert.Equal([1, 0], (await FindAsync()).Items.Select(o => o.OpenOrders));
+        Assert.Equal($"{name}-b", Assert.Single((await FindAsync("&idle=true")).Items).FullName);
+
+        // Kapanan iş sayılmaz.
+        await PostAsync(api.As(Role.Planner), order.Id, "cancel");
+        Assert.Equal(2, (await FindAsync("&idle=true")).TotalCount);
+    }
+
+    [Fact]
     public async Task Assignment_GuidesButDoesNotBlock()
     {
         var order = await CreateOrderAsync(start: false);

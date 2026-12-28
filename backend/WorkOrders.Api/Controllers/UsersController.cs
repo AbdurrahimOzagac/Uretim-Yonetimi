@@ -16,7 +16,8 @@ public class UsersController(UserService users) : ControllerBase
     /// <summary>İş atanabilecek kişiler: üretim girebilen, açık hesaplar.</summary>
     [HttpGet("operators")]
     [RequirePermission(Permission.AssignOperators)]
-    public Task<List<OperatorResponse>> ListOperators(CancellationToken ct) => users.ListOperatorsAsync(ct);
+    public Task<PagedResult<OperatorResponse>> ListOperators([FromQuery] OperatorQuery query, CancellationToken ct) =>
+        users.ListOperatorsAsync(query, ct);
 
     [HttpPost]
     [RequirePermission(Permission.ManageUsers)]

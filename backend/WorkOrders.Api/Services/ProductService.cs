@@ -7,7 +7,7 @@ using WorkOrders.Api.Entities;
 
 namespace WorkOrders.Api.Services;
 
-public class ProductService(AppDbContext db, AuditLog audit)
+public class ProductService(AppDbContext db, FactoryClock clock, AuditLog audit)
 {
     private static readonly Expression<Func<Product, ProductResponse>> ToResponse = p => new ProductResponse(
         p.Id, p.StockCode, p.Name, p.CategoryId, p.Category!.Name, p.Unit, p.Description, p.UnitProductionSeconds, p.IsActive, p.CreatedAt);
@@ -18,6 +18,19 @@ public class ProductService(AppDbContext db, AuditLog audit)
 
         if (query.IsActive is { } isActive) products = products.Where(p => p.IsActive == isActive);
         if (query.CategoryId is { } categoryId) products = products.Where(p => p.CategoryId == categoryId);
+        products = products.WhereContains(p => p.StockCode, query.StockCode).WhereContains(p => p.Name, query.Name);
+        if (query.SecondsFrom is { } secondsFrom) products = products.Where(p => p.UnitProductionSeconds >= secondsFrom);
+        if (query.SecondsTo is { } secondsTo) products = products.Where(p => p.UnitProductionSeconds <= secondsTo);
+        if (query.CreatedFrom is { } createdFrom)
+        {
+            var start = clock.StartOf(createdFrom);
+            products = products.Where(p => p.CreatedAt >= start);
+        }
+        if (query.CreatedTo is { } createdTo)
+        {
+            var end = clock.StartOf(createdTo.AddDays(1));
+            products = products.Where(p => p.CreatedAt < end);
+        }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {

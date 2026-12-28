@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import type { MachineStatus, WorkOrderPriority, WorkOrderStatus } from '../api/types.ts'
 import { formatDay, formatNumber, machineStatusLabels, percent, priorityLabels, workOrderStatusLabels } from '../lib/format.ts'
+import { filterRules } from '../lib/columnFilters.ts'
 import type { SortState } from '../lib/useListParams.ts'
 
 const inputClass =
@@ -108,19 +109,21 @@ export function FilterSelect({
   options,
   value,
   onChange,
+  className = 'max-w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm',
 }: {
   label: string
   all: string
   options: Record<string, string> | Map<string, string>
   value: string
   onChange: (value: string) => void
+  className?: string
 }) {
   return (
     <select
       aria-label={label}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="max-w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm"
+      className={className}
     >
       <option value="">{all}</option>
       {[...(options instanceof Map ? options : Object.entries(options))].map(([key, text]) => (
@@ -244,7 +247,8 @@ function SortableHeader({
   )
 }
 
-type Header = string | { label: string; sort: string }
+/** filter: başlığın altında duran, o sütuna ait filtre. */
+export type Header = string | { label: string; sort?: string; filter?: ReactNode }
 
 type TableProps = {
   headers: Header[]
@@ -255,26 +259,32 @@ type TableProps = {
 }
 
 export function Table({ headers, empty, sorting, onSort, children }: TableProps) {
+  const columns = headers.map((header) => (typeof header === 'string' ? { label: header, sort: undefined, filter: undefined } : header))
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-slate-200 text-slate-500">
           <tr>
-            {headers.map((header) =>
-              typeof header === 'string' ? (
-                <th key={header} scope="col" className="px-4 py-3 font-medium whitespace-nowrap">
-                  {header}
-                </th>
-              ) : (
+            {columns.map(({ label, sort }) =>
+              sort ? (
                 <SortableHeader
-                  key={header.sort}
-                  label={header.label}
-                  direction={sorting?.sort === header.sort ? (sorting.desc ? 'descending' : 'ascending') : undefined}
-                  onClick={() => onSort?.(header.sort)}
+                  key={label}
+                  label={label}
+                  direction={sorting?.sort === sort ? (sorting.desc ? 'descending' : 'ascending') : undefined}
+                  onClick={() => onSort?.(sort)}
                 />
+              ) : (
+                <th key={label} scope="col" className="px-4 py-3 font-medium whitespace-nowrap">
+                  {label}
+                </th>
               ),
             )}
           </tr>
+          {columns.some((column) => column.filter) && (
+            <tr>
+              {columns.map(({ label, filter }) => <td key={label} className="px-2 pb-2 align-top first:pl-4">{filter}</td>)}
+            </tr>
+          )}
         </thead>
         <tbody className="divide-y divide-slate-100 [&_td]:px-4 [&_td]:py-3">{children}</tbody>
       </table>
@@ -323,8 +333,8 @@ export function Pagination({
   )
 }
 
-/** Yazma durunca (300 ms) arar; her tuşta sunucuya istek gitmez. */
-export function SearchInput({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
+/** Yazma durunca (300 ms) bildirir; her tuşta sunucuya istek gitmez. accepts'e uymayan yarım değer beklenir. */
+function useTyped(value: string, onChange: (value: string) => void, accepts: (value: string) => boolean = () => true) {
   const [text, setText] = useState(value)
   const [sent, setSent] = useState(value)
   const [previousValue, setPreviousValue] = useState(value)
@@ -339,15 +349,20 @@ export function SearchInput({ value, onChange, label }: { value: string; onChang
   }
 
   const search = text.trim()
+  const valid = search === '' || accepts(search)
   useEffect(() => {
-    if (search === sent) return
+    if (search === sent || !valid) return
     const timer = setTimeout(() => {
       setSent(search)
       onChange(search)
     }, 300)
     return () => clearTimeout(timer)
   })
+  return { text, setText, valid }
+}
 
+export function SearchInput({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
+  const { text, setText } = useTyped(value, onChange)
   return (
     <input
       type="search"
@@ -358,6 +373,58 @@ export function SearchInput({ value, onChange, label }: { value: string; onChang
       onChange={(event) => setText(event.target.value)}
       className={`${inputClass} sm:max-w-xs`}
     />
+  )
+}
+
+const columnFilterClass =
+  'w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm font-normal text-slate-900 outline-offset-1 focus:outline-2 focus:outline-blue-600 aria-invalid:border-red-500'
+
+const columnFilterKinds = {
+  text: { type: 'search', width: 'min-w-20' },
+  date: { type: 'date', width: 'min-w-28 text-xs!' },
+  number: { type: 'text', width: 'min-w-20' },
+}
+
+/** Sütun başlığının altındaki yazılan filtre. */
+export function ColumnInput({ label, kind = 'text', placeholder = 'ara', value, onChange }: {
+  label: string
+  kind?: keyof typeof columnFilterKinds
+  placeholder?: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  const { type, width } = columnFilterKinds[kind]
+  const { text, setText, valid } = useTyped(value, onChange, filterRules[kind])
+  return (
+    <input type={type} aria-label={label} title={label} placeholder={placeholder} maxLength={200} value={text} aria-invalid={!valid || undefined}
+      // Yarım bırakılan tarih veya sayı filtreye yansımadığı için kutuda da kalmaz.
+      onBlur={() => !valid && setText(value)}
+      inputMode={kind === 'number' ? 'decimal' : undefined} onChange={(event) => setText(event.target.value)} className={`${columnFilterClass} ${width}`} />
+  )
+}
+
+/** Sütun başlığının altındaki seçilen filtre. */
+export function ColumnSelect(props: Omit<ComponentProps<typeof FilterSelect>, 'all' | 'className'>) {
+  return <FilterSelect all="Tümü" className={`${columnFilterClass} min-w-24`} {...props} />
+}
+
+const ends = { date: ['ilk gün', 'son gün'], number: ['en az', 'en çok'] }
+
+/** İki uçlu filtre: en az ve en çok ya da ilk ve son gün. */
+export function ColumnRange({ label, kind, name, get, setFilter }: {
+  label: string
+  kind: 'date' | 'number'
+  name: string
+  get: (name: string) => string
+  setFilter: (name: string, value: string) => void
+}) {
+  return (
+    <div className="space-y-1">
+      {(['From', 'To'] as const).map((end, index) => (
+        <ColumnInput key={end} kind={kind} label={`${label}: ${ends[kind][index]}`}
+          placeholder={ends[kind][index]} value={get(name + end)} onChange={(value) => setFilter(name + end, value)} />
+      ))}
+    </div>
   )
 }
 

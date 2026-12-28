@@ -17,6 +17,28 @@ public class MachineQuery : PageQuery
     public MachineStatus? Status { get; set; }
     public int? TypeId { get; set; }
 
+    // Sütun filtreleri: metinler sütunda geçeni arar, tarih aralıklarında iki uç da dahildir.
+    [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
+    public string? Code { get; set; }
+
+    [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
+    public string? Name { get; set; }
+
+    [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
+    public string? Location { get; set; }
+
+    [DateInRange]
+    public DateOnly? MaintenanceFrom { get; set; }
+
+    [DateInRange]
+    public DateOnly? MaintenanceTo { get; set; }
+
+    [DateInRange]
+    public DateOnly? CreatedFrom { get; set; }
+
+    [DateInRange]
+    public DateOnly? CreatedTo { get; set; }
+
     /// <summary>true ise yalnızca bakım tarihi geçmiş veya yaklaşan makineler.</summary>
     public bool MaintenanceDue { get; set; }
 }

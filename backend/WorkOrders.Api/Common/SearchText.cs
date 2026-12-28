@@ -1,3 +1,7 @@
+using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query;
+
 namespace WorkOrders.Api.Common;
 
 /// <summary>
@@ -21,5 +25,19 @@ public static class SearchText
     {
         var folded = text.Trim().Replace('İ', 'i').Replace('I', 'i').Replace('ı', 'i').ToLowerInvariant();
         return $"%{folded.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_")}%";
+    }
+
+    /// <summary>
+    /// Tek sütunda "içinde geçen" filtresi; metin boşsa filtre yoktur. Index kullanmaz: makine ve ürün gibi
+    /// binlerce satırlık listeler içindir, milyonluk tablolar için değil.
+    /// </summary>
+    public static IQueryable<T> WhereContains<T>(this IQueryable<T> query, Expression<Func<T, string?>> column, string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return query;
+        var pattern = Contains(text);
+        Expression<Func<string, bool>> match = value => EF.Functions.Like(
+            value.Replace("İ", "i").Replace("I", "i").Replace("ı", "i").ToLower(), pattern, Escape);
+        var body = ReplacingExpressionVisitor.Replace(match.Parameters[0], column.Body, match.Body);
+        return query.Where(Expression.Lambda<Func<T, bool>>(body, column.Parameters));
     }
 }

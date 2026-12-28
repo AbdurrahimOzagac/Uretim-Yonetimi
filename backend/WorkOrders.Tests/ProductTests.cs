@@ -32,6 +32,23 @@ public class ProductTests(ApiFixture api)
         Assert.Equal((product.StockCode, "Somun", 12.75m), (fetched!.StockCode, fetched.Name, fetched.UnitProductionSeconds));
     }
 
+    // Oluşturulan ürün: "Vida", 2,5 saniye.
+    [Theory]
+    [InlineData("name=VİDA", true)]
+    [InlineData("name=somun", false)]
+    [InlineData("stockCode=yok-boyle", false)]
+    [InlineData("secondsFrom=2.5&secondsTo=2.5", true)]
+    [InlineData("secondsFrom=2.51", false)]
+    [InlineData("secondsTo=2.49", false)]
+    [InlineData("createdFrom=2020-01-01", true)]
+    [InlineData("createdTo=2020-01-01", false)]
+    public async Task List_FiltersByColumn(string filter, bool found)
+    {
+        var product = await CreateAsync();
+        var page = await _client.GetFromJsonAsync<PagedResult<ProductResponse>>($"/api/products?search={product.StockCode}&{filter}", ApiFixture.Json);
+        Assert.Equal(found ? 1 : 0, page!.TotalCount);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(0.0)]

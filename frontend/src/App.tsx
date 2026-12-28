@@ -9,7 +9,7 @@ import AuditPage from './pages/AuditPage.tsx'
 import LivePage from './pages/LivePage.tsx'
 import LoginPage, { FirstPasswordPage, NoRolePage } from './pages/LoginPage.tsx'
 import MachineDetailPage from './pages/MachineDetailPage.tsx'
-import DefinitionsPage from './pages/DefinitionsPage.tsx'
+import DefinitionsPage, { DefinitionDetailPage } from './pages/DefinitionsPage.tsx'
 import MachinesPage from './pages/MachinesPage.tsx'
 import MyOrdersPage from './pages/MyOrdersPage.tsx'
 import ProductsPage from './pages/ProductsPage.tsx'
@@ -46,11 +46,13 @@ export default function App() {
               <Route path="work-orders/:id" element={<WorkOrderDetailPage />} />
               <Route path="machines" element={<MachinesPage />} />
               <Route path="machines/:id" element={<MachineDetailPage />} />
-              <Route path="live" element={<LivePage />} />
-              <Route path="live/:id" element={<Suspense fallback={loading}><LiveDetailPage /></Suspense>} />
+              <Route path="live" element={guard('Monitor', <LivePage />)} />
+              <Route path="live/:id" element={guard('Monitor', <Suspense fallback={loading}><LiveDetailPage /></Suspense>)} />
               <Route path="machine-types" element={<DefinitionsPage key="machine-types" list="machine-types" />} />
+              <Route path="machine-types/:id" element={<DefinitionDetailPage list="machine-types" />} />
               <Route path="products" element={<ProductsPage />} />
               <Route path="product-categories" element={<DefinitionsPage key="product-categories" list="product-categories" />} />
+              <Route path="product-categories/:id" element={<DefinitionDetailPage list="product-categories" />} />
               <Route path="users" element={guard('ManageUsers', <UsersPage />)} />
               <Route path="audit" element={guard('ViewAudit', <AuditPage />)} />
               <Route path="account" element={<AccountPage />} />

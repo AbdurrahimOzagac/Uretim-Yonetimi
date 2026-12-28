@@ -14,7 +14,7 @@ import {
 import WorkOrderTable from '../components/WorkOrderTable.tsx'
 import { dayFromToday, priorityLabels, workOrderStatusLabels } from '../lib/format.ts'
 import { optionalDay, optionalText, quantityField, showServerError } from '../lib/forms.ts'
-import { searchMachines, searchProducts } from '../lib/options.ts'
+import { searchMachines, searchProducts, useMachineFilters, useProductFilters } from '../lib/options.ts'
 import { useCan } from '../lib/session.ts'
 import { useListParams } from '../lib/useListParams.ts'
 
@@ -92,6 +92,8 @@ const schema = z.object({
 function CreateWorkOrderModal({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const machineFilters = useMachineFilters()
+  const productFilters = useProductFilters()
   const { register, control, handleSubmit, setError, formState } = useForm({
     resolver: zodResolver(schema),
     defaultValues: { machineId: undefined, productId: undefined, targetQuantity: '', priority: 'Normal', dueDate: '', note: '' },
@@ -115,7 +117,7 @@ function CreateWorkOrderModal({ onClose }: { onClose: () => void }) {
           control={control}
           name="machineId"
           render={({ field }) => (
-            <SearchSelect label="Makine *" placeholder="Listeden seçin veya kod, ad yazın" source="machines" search={searchMachines}
+            <SearchSelect label="Makine *" placeholder="Listeden seçin veya kod, ad yazın" source="machines" search={searchMachines} filters={machineFilters}
               value={field.value} onChange={field.onChange} error={errors.machineId?.message} />
           )}
         />
@@ -123,7 +125,7 @@ function CreateWorkOrderModal({ onClose }: { onClose: () => void }) {
           control={control}
           name="productId"
           render={({ field }) => (
-            <SearchSelect label="Ürün *" placeholder="Listeden seçin veya stok kodu, ad yazın" source="products" search={searchProducts}
+            <SearchSelect label="Ürün *" placeholder="Listeden seçin veya stok kodu, ad yazın" source="products" search={searchProducts} filters={productFilters}
               value={field.value} onChange={field.onChange} error={errors.productId?.message} />
           )}
         />

@@ -37,6 +37,20 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
         if (query.Status is { } status) machines = machines.Where(m => m.Status == status);
         if (query.TypeId is { } typeId) machines = machines.Where(m => m.TypeId == typeId);
         if (query.MaintenanceDue) machines = machines.Where(IsMaintenanceDue(clock.Today));
+        machines = machines.WhereContains(m => m.Code, query.Code).WhereContains(m => m.Name, query.Name)
+            .WhereContains(m => m.Location, query.Location);
+        if (query.MaintenanceFrom is { } maintenanceFrom) machines = machines.Where(m => m.NextMaintenanceDate >= maintenanceFrom);
+        if (query.MaintenanceTo is { } maintenanceTo) machines = machines.Where(m => m.NextMaintenanceDate <= maintenanceTo);
+        if (query.CreatedFrom is { } createdFrom)
+        {
+            var start = clock.StartOf(createdFrom);
+            machines = machines.Where(m => m.CreatedAt >= start);
+        }
+        if (query.CreatedTo is { } createdTo)
+        {
+            var end = clock.StartOf(createdTo.AddDays(1));
+            machines = machines.Where(m => m.CreatedAt < end);
+        }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {

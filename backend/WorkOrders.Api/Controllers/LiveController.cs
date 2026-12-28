@@ -6,7 +6,7 @@ using WorkOrders.Api.Services;
 namespace WorkOrders.Api.Controllers;
 
 [ApiController]
-[RequirePermission(Permission.View)]
+[RequirePermission(Permission.Monitor)]
 [Route("api/live")]
 public class LiveController(LiveService live) : ControllerBase
 {

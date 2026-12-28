@@ -28,7 +28,8 @@ Güncelleme de `docker compose up -d --build` ile yapılır; tablolar açılış
 
 | Yetki | Operatör | Vardiya amiri | Planlama | Bakım | Yönetim | Sistem yöneticisi |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| Kayıtları görme, canlı izleme | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Kayıtları görme | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Canlı izleme | | ✓ | ✓ | ✓ | ✓ | |
 | Başlatma, duraklatma, üretim girme, arıza bildirme | ✓ | ✓ | | | | |
 | Üretim girişini geri alma | kendisininki, 12 saat | ✓ | | | | |
 | Eksik kapatma | | ✓ | | | | |

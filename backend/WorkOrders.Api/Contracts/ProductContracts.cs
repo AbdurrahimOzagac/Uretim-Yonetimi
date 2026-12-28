@@ -17,6 +17,23 @@ public class ProductQuery : PageQuery
     public int? CategoryId { get; set; }
 
     public bool? IsActive { get; set; }
+
+    // Sütun filtreleri: metinler sütunda geçeni arar, aralıklarda iki uç da dahildir.
+    [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
+    public string? StockCode { get; set; }
+
+    [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
+    public string? Name { get; set; }
+
+    /// <summary>Birim üretim süresi, saniye.</summary>
+    public decimal? SecondsFrom { get; set; }
+    public decimal? SecondsTo { get; set; }
+
+    [DateInRange]
+    public DateOnly? CreatedFrom { get; set; }
+
+    [DateInRange]
+    public DateOnly? CreatedTo { get; set; }
 }
 
 /// <summary>Ürün ekleme ve güncelleme aynı alanları kullanır.</summary>

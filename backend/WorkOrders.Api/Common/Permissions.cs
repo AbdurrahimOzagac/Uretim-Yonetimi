@@ -17,7 +17,8 @@ public enum Permission
     ViewReports,
     CompareOperators,
     ViewAudit,
-    ManageUsers
+    ManageUsers,
+    Monitor
 }
 
 /// <summary>Hangi rol neyi yapabilir sorusunun tek cevabı. Arayüz de yetkileri buradan alır (GET /api/auth/me).</summary>
@@ -32,11 +33,11 @@ public static class Permissions
         [Role.ShiftLead] =
         [
             Permission.View, Permission.Produce, Permission.VoidAny, Permission.ShortClose, Permission.AssignOperators,
-            Permission.StopMachines, Permission.ViewReports, Permission.CompareOperators
+            Permission.StopMachines, Permission.ViewReports, Permission.CompareOperators, Permission.Monitor
         ],
-        [Role.Planner] = [Permission.View, Permission.Plan, Permission.AssignOperators, Permission.ViewReports],
-        [Role.Maintenance] = [Permission.View, Permission.StopMachines, Permission.ManageMachines, Permission.ViewReports],
-        [Role.Management] = [Permission.View, Permission.ViewReports, Permission.CompareOperators, Permission.ViewAudit],
+        [Role.Planner] = [Permission.View, Permission.Plan, Permission.AssignOperators, Permission.ViewReports, Permission.Monitor],
+        [Role.Maintenance] = [Permission.View, Permission.StopMachines, Permission.ManageMachines, Permission.ViewReports, Permission.Monitor],
+        [Role.Management] = [Permission.View, Permission.ViewReports, Permission.CompareOperators, Permission.ViewAudit, Permission.Monitor],
         [Role.Admin] = [Permission.View, Permission.ViewAudit, Permission.ManageUsers]
     };
 

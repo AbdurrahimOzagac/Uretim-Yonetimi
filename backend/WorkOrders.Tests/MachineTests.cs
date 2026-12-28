@@ -80,6 +80,36 @@ public class MachineTests(ApiFixture api)
         Assert.Equal($"{prefix}-3", Assert.Single(page.Items).Code);
     }
 
+    // İki makine: "…-1 / Çınar Pres / Hat 1 / 10 Ocak" ve "…-2 / KIZAK 50% / konumsuz / bakım tarihi yok".
+    [Theory]
+    [InlineData("code=-1", "1")]
+    [InlineData("name=çinar", "1")]
+    [InlineData("name=ÇINAR", "1")]
+    [InlineData("name=kızak", "2")]
+    [InlineData("name=50%25", "2")]
+    [InlineData("name=5_%25", "")]
+    [InlineData("name=%20%20", "12")]
+    [InlineData("location=HAT", "1")]
+    [InlineData("name=pres&location=hat 2", "")]
+    [InlineData("maintenanceFrom=2030-01-10&maintenanceTo=2030-01-10", "1")]
+    [InlineData("maintenanceFrom=2030-01-11", "")]
+    [InlineData("maintenanceTo=2030-01-09", "")]
+    [InlineData("createdFrom=2020-01-01&createdTo=2100-12-31", "12")]
+    [InlineData("createdTo=2020-01-01", "")]
+    public async Task List_FiltersByColumn(string filter, string expected)
+    {
+        var prefix = ApiFixture.NewCode("S");
+        foreach (var body in new object[]
+                 {
+                     new { code = $"{prefix}-1", name = "Çınar Pres", location = "Hat 1", nextMaintenanceDate = "2030-01-10" },
+                     new { code = $"{prefix}-2", name = "KIZAK 50%" }
+                 })
+            Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("/api/machines", body)).StatusCode);
+
+        var page = await _client.GetFromJsonAsync<PagedResult<MachineResponse>>($"/api/machines?search={prefix}&{filter}", ApiFixture.Json);
+        Assert.Equal(expected, string.Concat(page!.Items.Select(m => m.Code[^1])));
+    }
+
     [Fact]
     public async Task List_TreatsWildcardsAsPlainText()
     {

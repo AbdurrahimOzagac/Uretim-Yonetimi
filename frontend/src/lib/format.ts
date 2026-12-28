@@ -15,6 +15,8 @@ export const workOrderStatusLabels: Record<WorkOrderStatus, string> = {
   Cancelled: 'İptal edildi',
 }
 
+export const productActivityLabels = { true: 'Aktif', false: 'Pasif' }
+
 export const productUnitLabels: Record<ProductUnit, string> = { Piece: 'adet', Set: 'takım', Package: 'paket', Box: 'kutu' }
 
 /** Acilden düşüğe. */
@@ -78,6 +80,8 @@ const dayFormat = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium' })
 const shortDayFormat = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' })
 
 export const formatDay = (value: string | null) => (value ? dayFormat.format(parseDay(value)) : '—')
+/** Zaman damgasının yalnızca günü. */
+export const formatDayOf = (timestamp: string) => dayFormat.format(new Date(timestamp))
 export const formatShortDay = (value: string) => shortDayFormat.format(parseDay(value))
 
 /** Bugünden `offset` gün sonrası, tarih kutusunun beklediği biçimde (2026-12-31). */
