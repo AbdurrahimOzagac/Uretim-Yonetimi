@@ -256,6 +256,7 @@ DELETE FROM demo_seed;
 INSERT INTO demo_seed SELECT greatest(:'since'::timestamptz, (SELECT max(ends_at) FROM shift_windows((:'since'::timestamptz)::date - 1, (:'now'::timestamptz)::date + 1)
   WHERE starts_at < :'now'::timestamptz - interval '15 minutes'));
 COMMIT;
+\ir devices.sql
 VACUUM (ANALYZE);
 
 -- Üç ayrı yerdeki toplamlar aynı olmalıdır.

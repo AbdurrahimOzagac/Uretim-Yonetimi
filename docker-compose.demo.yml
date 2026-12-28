@@ -19,6 +19,9 @@ services:
     environment:
       # Çerezler port ayırmaz; aynı ad iki ortamın oturumlarını birbirine karıştırırdı.
       Auth__CookieName: work-orders-demo
+      Mqtt__Host: mqtt
+      Mqtt__UserName: api
+      Mqtt__Password: ${MQTT_API_PASSWORD:?.env dosyasına MQTT_API_PASSWORD ekleyin}
     ports: !override
       - "127.0.0.1:5081:8080"
 
@@ -29,5 +32,47 @@ services:
     ports: !override
       - "127.0.0.1:8081:80"
 
+  # Cihazların mesajlarını uygulamaya ulaştırır.
+  mqtt:
+    image: eclipse-mosquitto:2.1.4-alpine
+    environment:
+      DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:?.env dosyasına MQTT_DEVICE_PASSWORD ekleyin}
+      API_PASSWORD: ${MQTT_API_PASSWORD}
+    # Şifreler dosyada düz yazı durmaz; her açılışta .env'den okunup şifrelenmiş olarak yazılır.
+    command:
+      - sh
+      - -c
+      - |
+        rm -f /mosquitto/data/passwords
+        mosquitto_passwd -b -c /mosquitto/data/passwords cihaz "$$DEVICE_PASSWORD"
+        mosquitto_passwd -b /mosquitto/data/passwords api "$$API_PASSWORD"
+        chown mosquitto: /mosquitto/data/passwords
+        exec mosquitto -c /mosquitto/config/mosquitto.conf
+    volumes:
+      - ./tools/mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./tools/mqtt/acl:/mosquitto/config/acl:ro
+      - mqttdata:/mosquitto/data
+    ports:
+      - "127.0.0.1:1883:1883"
+    restart: unless-stopped
+
+  # Sanal makineler. Kumanda sayfası: http://localhost:8082
+  simulator:
+    build: ./tools/simulator
+    environment:
+      Mqtt__Host: mqtt
+      Mqtt__UserName: cihaz
+      Mqtt__Password: ${MQTT_DEVICE_PASSWORD}
+      Api__Url: http://api:8080
+      Api__UserName: simulator
+      Api__Password: ${ADMIN_PASSWORD}
+    ports:
+      - "127.0.0.1:8082:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  mqttdata:

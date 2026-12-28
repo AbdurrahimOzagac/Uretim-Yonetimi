@@ -1,0 +1,6 @@
+# Cihaz yalnızca kendi konusuna yazabilir (%c, bağlanırken verdiği cihaz numarasıdır).
+pattern write fabrika/cihaz/%c/olcum
+
+# Uygulama yalnızca okur; makinelere komut gönderilmez.
+user api
+topic read fabrika/cihaz/+/olcum

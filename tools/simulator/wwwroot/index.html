@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IoT simülatörü</title>
+<style>
+  :root { font: 15px/1.5 system-ui, sans-serif; color: #0f172a; background: #f1f5f9 }
+  body { max-width: 68rem; margin: 0 auto; padding: 1.5rem }
+  h1 { font-size: 1.5rem; margin: 0 }
+  p { color: #475569; margin: .25rem 0 1rem }
+  .bar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-bottom: 1rem }
+  input { font: inherit; padding: .5rem .75rem; border: 1px solid #cbd5e1; border-radius: .5rem; width: 18rem; max-width: 100% }
+  .wrap { overflow-x: auto; background: #fff; border: 1px solid #e2e8f0; border-radius: .75rem }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem }
+  th, td { text-align: left; padding: .6rem 1rem; border-top: 1px solid #f1f5f9; white-space: nowrap }
+  th { color: #64748b; font-weight: 500; border: 0 }
+  td.number { font-variant-numeric: tabular-nums }
+  button { font: inherit; font-size: .85rem; padding: .3rem .75rem; border-radius: .4rem; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; min-width: 7.5rem }
+  button:hover { background: #f8fafc }
+  button.danger { color: #b91c1c; border-color: #fecaca }
+  .badge { padding: .1rem .6rem; border-radius: 1rem; font-size: .8rem; font-weight: 500 }
+  .calisiyor { background: #d1fae5; color: #065f46 } .bosta { background: #e2e8f0; color: #334155 } .ariza { background: #dc2626; color: #fff }
+  #error { color: #b91c1c }
+</style>
+</head>
+<body>
+<h1>IoT simülatörü</h1>
+<p>Sanal makineler ölçümlerini MQTT ile gönderir. Buradan bir makineyi bozabilir veya cihazının bağlantısını kesebilirsiniz.</p>
+<div class="bar"><input id="search" type="search" placeholder="Makine kodu veya adı ara" aria-label="Makine ara"><span id="summary"></span><span id="error" role="alert"></span></div>
+<div class="wrap"><table>
+  <thead><tr><th>Makine</th><th>Durum</th><th>Sayaç</th><th>Bağlantı</th><th>Makine</th><th>Cihaz</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table></div>
+<script>
+const $ = (id) => document.getElementById(id)
+const number = new Intl.NumberFormat('tr-TR')
+const labels = { calisiyor: 'Çalışıyor', bosta: 'Boşta', ariza: 'Arıza' }
+const shownRows = 40
+let devices = []
+
+function cell(row, text, className) {
+  const td = row.insertCell()
+  td.textContent = text
+  if (className) td.className = className
+  return td
+}
+function button(row, device, action, text, danger) {
+  const element = document.createElement('button')
+  element.textContent = text
+  element.className = danger ? 'danger' : ''
+  element.setAttribute('aria-label', `${device.code}: ${text}`)
+  element.onclick = async () => {
+    await fetch(`/devices/${encodeURIComponent(device.deviceId)}/${action}`, { method: 'POST' })
+    refresh()
+  }
+  row.insertCell().append(element)
+}
+function draw() {
+  const text = $('search').value.trim().toLocaleLowerCase('tr')
+  const found = devices.filter((d) => `${d.code} ${d.name}`.toLocaleLowerCase('tr').includes(text))
+  // Elle değiştirilenler ve arızalılar en üstte kalır ki geri almak için aranmasın.
+  found.sort((a, b) => (b.cableCut - a.cableCut) || ((b.state === 'ariza') - (a.state === 'ariza')))
+  const connected = devices.filter((d) => d.connected).length
+  $('summary').textContent = `${number.format(connected)} / ${number.format(devices.length)} cihaz bağlı` +
+    (found.length > shownRows ? ` · ilk ${shownRows} makine gösteriliyor, diğerleri için arayın` : '')
+  // Düğmeye basılırken satırlar yer değiştirmesin.
+  if ($('rows').matches(':active')) return
+  $('rows').replaceChildren(...found.slice(0, shownRows).map((d) => {
+    const row = document.createElement('tr')
+    cell(row, `${d.code} · ${d.name}`)
+    const badge = document.createElement('span')
+    badge.className = `badge ${d.state}`
+    badge.textContent = d.faultCode ? `${labels[d.state]} · ${d.faultCode}` : labels[d.state]
+    cell(row, '').append(badge)
+    cell(row, number.format(d.counter), 'number')
+    cell(row, d.connected ? 'Bağlı' : `Kopuk · ${number.format(d.waiting)} ölçüm bekliyor`)
+    d.state === 'ariza' ? button(row, d, 'repair', 'Düzelt') : button(row, d, 'break', 'Makineyi boz', true)
+    d.cableCut ? button(row, d, 'connect', 'Yeniden bağla') : button(row, d, 'disconnect', 'Bağlantıyı kes', true)
+    return row
+  }))
+}
+async function refresh() {
+  try {
+    const response = await fetch('/devices')
+    if (!response.ok) throw new Error()
+    devices = await response.json()
+    $('error').textContent = devices.length ? '' : 'Henüz makine yok; uygulama açılıyor olabilir.'
+    draw()
+  } catch { $('error').textContent = 'Simülatöre ulaşılamıyor.' }
+}
+$('search').oninput = draw
+refresh()
+setInterval(refresh, 2000)
+</script>
+</body>
+</html>
