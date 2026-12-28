@@ -115,7 +115,7 @@ function CreateWorkOrderModal({ onClose }: { onClose: () => void }) {
           control={control}
           name="machineId"
           render={({ field }) => (
-            <SearchSelect label="Makine *" placeholder="Kod veya ad yazın" source="machines" search={searchMachines}
+            <SearchSelect label="Makine *" placeholder="Listeden seçin veya kod, ad yazın" source="machines" search={searchMachines}
               value={field.value} onChange={field.onChange} error={errors.machineId?.message} />
           )}
         />
@@ -123,7 +123,7 @@ function CreateWorkOrderModal({ onClose }: { onClose: () => void }) {
           control={control}
           name="productId"
           render={({ field }) => (
-            <SearchSelect label="Ürün *" placeholder="Stok kodu veya ad yazın" source="products" search={searchProducts}
+            <SearchSelect label="Ürün *" placeholder="Listeden seçin veya stok kodu, ad yazın" source="products" search={searchProducts}
               value={field.value} onChange={field.onChange} error={errors.productId?.message} />
           )}
         />

@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { useEffect, useId, useState } from 'react'
 import { FieldNote } from './ui.tsx'
 
 export type Option = { id: number; label: string; note?: string }
+export type OptionPage = { options: Option[]; total: string; hasNext: boolean }
 
 type Props = {
   label: string
@@ -11,11 +12,11 @@ type Props = {
   onChange: (value: Option | undefined) => void
   /** Cache anahtarı; her seçim listesi için farklı olmalıdır. */
   source: string
-  search: (text: string) => Promise<Option[]>
+  search: (text: string, page: number) => Promise<OptionPage>
   error?: string
 }
 
-/** Binlerce kayıt arasından seçim: hepsini indirmek yerine yazdıkça sunucuda arar. */
+/** Binlerce kayıt arasından seçim: hepsini indirmek yerine yazdıkça sunucuda arar, kaydırdıkça devamını getirir. */
 export default function SearchSelect({ label, placeholder, value, onChange, source, search, error }: Props) {
   const id = useId()
   const [text, setText] = useState('')
@@ -33,13 +34,18 @@ export default function SearchSelect({ label, placeholder, value, onChange, sour
     if (open) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' })
   }, [active, open, id])
 
-  const { data, error: loadError } = useQuery({
+  const { data, error: loadError, hasNextPage, isFetching, fetchNextPage } = useInfiniteQuery({
     queryKey: ['options', source, query],
-    queryFn: () => search(query),
+    queryFn: ({ pageParam }) => search(query, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) => (last.hasNext ? pages.length + 1 : undefined),
     enabled: open,
   })
+  const loadMore = () => {
+    if (hasNextPage && !isFetching) void fetchNextPage()
+  }
   // Yazılan metin henüz aranmadıysa eski sonuçlar gösterilmez; yanlış kayıt seçilmesin.
-  const options = text.trim() === query ? data : undefined
+  const options = text.trim() === query ? data?.pages.flatMap((page) => page.options) : undefined
 
   function choose(option: Option) {
     onChange(option)
@@ -82,7 +88,9 @@ export default function SearchSelect({ label, placeholder, value, onChange, sour
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault()
             setOpen(true)
-            if (count > 0) setActive((active + (event.key === 'ArrowDown' ? 1 : count - 1)) % count)
+            // Devamı olan listede son satırdan başa dönülmez, yeni kayıtlar beklenir.
+            if (event.key === 'ArrowDown' && active === count - 1 && hasNextPage) loadMore()
+            else if (count > 0) setActive((active + (event.key === 'ArrowDown' ? 1 : count - 1)) % count)
           } else if (event.key === 'Enter' && open) {
             event.preventDefault()
             if (options?.[active]) choose(options[active])
@@ -95,36 +103,46 @@ export default function SearchSelect({ label, placeholder, value, onChange, sour
         className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-offset-2 focus:outline-2 focus:outline-blue-600 aria-invalid:border-red-500"
       />
       {open && (
-        <ul
-          id={`${id}-list`}
-          role="listbox"
-          aria-label={label}
-          // Tıklama, kutunun odağını kaybedip listeyi erken kapatmasın.
-          onMouseDown={(event) => event.preventDefault()}
-          className="absolute top-full z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg"
-        >
-          {options?.map((option, index) => (
-            <li
-              key={option.id}
-              id={`${id}-${index}`}
-              role="option"
-              aria-selected={index === active}
-              onMouseEnter={() => setActive(index)}
-              onClick={() => choose(option)}
-              className={`cursor-pointer px-3 py-2 ${index === active ? 'bg-blue-50' : ''}`}
-            >
-              {option.label}
-              {option.note && <span className="ml-2 text-amber-800">({option.note})</span>}
-            </li>
-          ))}
-          {loadError ? (
-            <li className="px-3 py-2 text-red-700">{loadError.message}</li>
-          ) : !options ? (
-            <li className="px-3 py-2 text-slate-500">Aranıyor…</li>
-          ) : (
-            options.length === 0 && <li className="px-3 py-2 text-slate-500">Sonuç yok</li>
+        // Tıklama, kutunun odağını kaybedip listeyi erken kapatmasın.
+        <div onMouseDown={(event) => event.preventDefault()}
+          className="absolute top-full z-10 mt-1 w-full overflow-hidden rounded-md border border-slate-200 bg-white text-sm shadow-lg">
+          <ul
+            id={`${id}-list`}
+            role="listbox"
+            aria-label={label}
+            onScroll={({ currentTarget: list }) => {
+              if (list.scrollHeight - list.scrollTop - list.clientHeight < 300) loadMore()
+            }}
+            className="max-h-60 overflow-y-auto py-1"
+          >
+            {options?.map((option, index) => (
+              <li
+                key={option.id}
+                id={`${id}-${index}`}
+                role="option"
+                aria-selected={index === active}
+                onMouseEnter={() => setActive(index)}
+                onClick={() => choose(option)}
+                className={`cursor-pointer px-3 py-2 ${index === active ? 'bg-blue-50' : ''}`}
+              >
+                {option.label}
+                {option.note && <span className="ml-2 text-amber-800">({option.note})</span>}
+              </li>
+            ))}
+            {loadError ? (
+              <li className="px-3 py-2 text-red-700">{loadError.message}</li>
+            ) : !options ? (
+              <li className="px-3 py-2 text-slate-500">Aranıyor…</li>
+            ) : (
+              options.length === 0 && <li className="px-3 py-2 text-slate-500">Sonuç yok</li>
+            )}
+          </ul>
+          {options && data && data.pages[0].hasNext && (
+            <p className="border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              {data.pages[0].total} kayıt var. Kaydırın veya yazarak arayın.
+            </p>
           )}
-        </ul>
+        </div>
       )}
       </div>
       <FieldNote id={`${id}-note`} error={error} />
