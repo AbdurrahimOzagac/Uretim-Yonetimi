@@ -29,14 +29,14 @@ export function Button({
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
       {children}
     </div>
   )
 }
 
 export function Card({ className = '', ...props }: ComponentProps<'section'>) {
-  return <section {...props} className={`rounded-lg border border-slate-200 bg-white ${className}`} />
+  return <section {...props} className={`rounded-xl border border-slate-200/80 bg-white shadow-xs ${className}`} />
 }
 
 type FieldProps = { label: string; error?: string; hint?: string }
@@ -68,7 +68,7 @@ export function SelectField({
   options,
   placeholder,
   ...props
-}: FieldProps & ComponentProps<'select'> & { options: Record<string, string>; placeholder?: string }) {
+}: FieldProps & ComponentProps<'select'> & { options: Record<string, string> | Map<string, string>; placeholder?: string }) {
   const id = useId()
   return (
     <div>
@@ -77,7 +77,7 @@ export function SelectField({
       </label>
       <select id={id} {...props} className={inputClass} aria-invalid={error ? true : undefined} aria-describedby={`${id}-note`}>
         {placeholder && <option value="">{placeholder}</option>}
-        {Object.entries(options).map(([value, text]) => (
+        {[...(options instanceof Map ? options : Object.entries(options))].map(([value, text]) => (
           <option key={value} value={value}>
             {text}
           </option>
@@ -388,10 +388,10 @@ const statusColors = {
   Cancelled: 'bg-red-100 text-red-800',
 }
 
-export function StatusBadge({ status }: { status: MachineStatus | WorkOrderStatus }) {
-  const label = { ...machineStatusLabels, ...workOrderStatusLabels }[status]
+export function StatusBadge({ status, paused }: { status: MachineStatus | WorkOrderStatus; paused?: boolean }) {
+  const label = paused ? 'Duraklatıldı' : { ...machineStatusLabels, ...workOrderStatusLabels }[status]
   return (
-    <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${statusColors[status]}`}>
+    <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${paused ? statusColors.Maintenance : statusColors[status]}`}>
       {label}
     </span>
   )

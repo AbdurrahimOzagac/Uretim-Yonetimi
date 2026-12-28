@@ -1,4 +1,6 @@
-import type { MachineStatus, MachineType, ProductUnit, ScrapReason, WorkOrderPriority, WorkOrderStatus } from '../api/types.ts'
+import type {
+  AuditAction, AuditSubject, MachineStatus, MachineType, ProductUnit, Role, ScrapReason, StopCategory, WorkOrderPriority, WorkOrderStatus,
+} from '../api/types.ts'
 
 export const machineStatusLabels: Record<MachineStatus, string> = {
   Active: 'Aktif',
@@ -35,6 +37,42 @@ export const scrapReasonLabels: Record<ScrapReason, string> = {
   OperatorError: 'Operatör hatası',
   OutOfTolerance: 'Ölçü dışı',
   Other: 'Diğer',
+}
+
+export const stopCategoryLabels: Record<StopCategory, string> = {
+  Breakdown: 'Arıza',
+  PlannedMaintenance: 'Planlı bakım',
+  Setup: 'Ayar',
+  Material: 'Malzeme bekleme',
+  NoStaff: 'Personel yok',
+  OutOfUse: 'Kullanım dışı',
+  Other: 'Diğer',
+}
+
+export const roleLabels: Record<Role, string> = {
+  Operator: 'Operatör',
+  ShiftLead: 'Vardiya amiri',
+  Planner: 'Planlama',
+  Maintenance: 'Bakım',
+  Management: 'Yönetim',
+  Admin: 'Sistem yöneticisi',
+}
+
+export const auditSubjectLabels: Record<AuditSubject, string> = { WorkOrder: 'İş emri', Machine: 'Makine', Product: 'Ürün', User: 'Kullanıcı' }
+
+export const auditActionLabels: Record<AuditAction, string> = {
+  Created: 'Oluşturdu',
+  Updated: 'Düzenledi',
+  Started: 'Başlattı',
+  Paused: 'Duraklattı',
+  FaultReported: 'Arıza bildirdi',
+  ShortClosed: 'Eksik kapattı',
+  Cancelled: 'İptal etti',
+  Assigned: 'Atamayı değiştirdi',
+  ProductionVoided: 'Üretim girişini geri aldı',
+  StatusChanged: 'Durumunu değiştirdi',
+  PasswordReset: 'Şifresini sıfırladı',
+  PasswordChanged: 'Şifresini değiştirdi',
 }
 
 const numberFormat = new Intl.NumberFormat('tr-TR')

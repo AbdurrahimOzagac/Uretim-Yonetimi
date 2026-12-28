@@ -5,6 +5,51 @@ export type WorkOrderStatus = 'Pending' | 'InProgress' | 'Completed' | 'Cancelle
 export type WorkOrderPriority = 'Low' | 'Normal' | 'High' | 'Urgent'
 export type ScrapReason = 'Material' | 'MachineFault' | 'Setup' | 'OperatorError' | 'OutOfTolerance' | 'Other'
 
+export type StopCategory = 'Breakdown' | 'PlannedMaintenance' | 'Setup' | 'Material' | 'NoStaff' | 'OutOfUse' | 'Other'
+export type Role = 'Operator' | 'ShiftLead' | 'Planner' | 'Maintenance' | 'Management' | 'Admin'
+
+export type Permission =
+  | 'View' | 'Produce' | 'VoidAny' | 'ShortClose' | 'AssignOperators' | 'Plan' | 'StopMachines' | 'ManageMachines'
+  | 'ViewReports' | 'CompareOperators' | 'ViewAudit' | 'ManageUsers'
+
+export type Me = {
+  id: number
+  userName: string
+  fullName: string
+  mustChangePassword: boolean
+  roles: Role[]
+  permissions: Permission[]
+}
+
+export type User = {
+  id: number
+  userName: string
+  fullName: string
+  isActive: boolean
+  mustChangePassword: boolean
+  roles: Role[]
+  createdAt: string
+}
+
+export type AuditSubject = 'WorkOrder' | 'Machine' | 'Product' | 'User'
+export type AuditAction =
+  | 'Created' | 'Updated' | 'Started' | 'Paused' | 'FaultReported' | 'ShortClosed' | 'Cancelled' | 'Assigned'
+  | 'ProductionVoided' | 'StatusChanged' | 'PasswordReset' | 'PasswordChanged'
+
+export type AuditEntry = {
+  id: number
+  at: string
+  userId: number
+  userName: string
+  action: AuditAction
+  subject: AuditSubject
+  subjectId: number
+  subjectLabel: string
+  changes: Record<string, { old: unknown; new: unknown }> | null
+}
+
+export type WorkOrderRun = { id: number; startedAt: string; endedAt: string | null }
+
 export type Paged<T> = { items: T[]; page: number; pageSize: number; totalCount: number }
 
 export type Machine = {
@@ -25,6 +70,7 @@ export type Machine = {
 export type MachineStatusChange = {
   id: number
   status: MachineStatus
+  category: StopCategory | null
   reason: string | null
   startedAt: string
   endedAt: string | null
@@ -67,6 +113,11 @@ export type WorkOrder = {
   producedQuantity: number
   scrapQuantity: number
   status: WorkOrderStatus
+  isPaused: boolean
+  shortCloseReason: string | null
+  assignedToId: number | null
+  assignedToName: string | null
+  createdByName: string | null
   createdAt: string
   startedAt: string | null
   completedAt: string | null
@@ -81,6 +132,7 @@ export type ProductionRecord = {
   operatorName: string | null
   recordedAt: string
   voidedAt: string | null
+  canVoid: boolean
 }
 
 export type Dashboard = {

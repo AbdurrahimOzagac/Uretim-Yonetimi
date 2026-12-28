@@ -6,7 +6,8 @@ import type { Machine, MachineStatusChange, MachineStatusSummary, Paged, WorkOrd
 import { MachineModal, MachineStatusModal } from '../components/MachineModals.tsx'
 import { Button, Card, DateWarning, Facts, PageHeader, Pagination, QueryView, StatusBadge, Table } from '../components/ui.tsx'
 import WorkOrderTable from '../components/WorkOrderTable.tsx'
-import { formatDate, formatDuration, machineTypeLabels } from '../lib/format.ts'
+import { formatDate, formatDuration, machineTypeLabels, stopCategoryLabels } from '../lib/format.ts'
+import { usePermissions } from '../lib/session.ts'
 
 export default function MachineDetailPage() {
   const { id = '' } = useParams()
@@ -25,6 +26,7 @@ export default function MachineDetailPage() {
 }
 
 function Detail({ machine }: { machine: Machine }) {
+  const can = usePermissions()
   const [modal, setModal] = useState<'edit' | 'status' | null>(null)
   const summary = useQuery({
     queryKey: ['machines', String(machine.id), 'summary'],
@@ -36,8 +38,8 @@ function Detail({ machine }: { machine: Machine }) {
       <PageHeader title={`${machine.code} · ${machine.name}`}>
         <div className="flex flex-wrap items-center gap-3">
           <StatusBadge status={machine.status} />
-          <Button onClick={() => setModal('status')}>Durumu değiştir</Button>
-          <Button variant="secondary" onClick={() => setModal('edit')}>Düzenle</Button>
+          {can('StopMachines') && <Button onClick={() => setModal('status')}>Durumu değiştir</Button>}
+          {can('ManageMachines') && <Button variant="secondary" onClick={() => setModal('edit')}>Düzenle</Button>}
         </div>
       </PageHeader>
 
@@ -123,7 +125,10 @@ function StatusHistory({ machineId }: { machineId: number }) {
               {data.items.map((change) => (
                 <tr key={change.id}>
                   <td><StatusBadge status={change.status} /></td>
-                  <td>{change.reason ?? '—'}</td>
+                  <td>
+                    {change.category ? stopCategoryLabels[change.category] : '—'}
+                    {change.reason && <div className="text-slate-500">{change.reason}</div>}
+                  </td>
                   <td className="whitespace-nowrap">{formatDate(change.startedAt)}</td>
                   <td className="whitespace-nowrap">{change.endedAt ? formatDate(change.endedAt) : 'Sürüyor'}</td>
                   <td className="whitespace-nowrap">

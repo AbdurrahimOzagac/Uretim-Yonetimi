@@ -16,7 +16,7 @@ export default function SystemStatusBadge() {
   const label = data ? labels[data] : { text: 'Kontrol ediliyor…', dot: 'bg-slate-300' }
 
   return (
-    <span role="status" className="flex items-center gap-2 text-sm text-slate-600">
+    <span role="status" className="flex items-center gap-2 text-xs text-slate-400">
       <span className={`size-2 rounded-full ${label.dot}`} />
       {label.text}
     </span>

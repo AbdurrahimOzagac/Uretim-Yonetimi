@@ -11,6 +11,7 @@ import {
 } from '../components/ui.tsx'
 import { formatDate, formatNumber, productUnitLabels } from '../lib/format.ts'
 import { codeField, nameField, optionalText, showServerError } from '../lib/forms.ts'
+import { useCan } from '../lib/session.ts'
 import { useListParams } from '../lib/useListParams.ts'
 
 const headers = [
@@ -42,13 +43,14 @@ export default function ProductsPage() {
     queryFn: () => api.get<Paged<Product>>('/products', params),
     placeholderData: keepPreviousData,
   })
+  const canPlan = useCan('Plan')
   // Adresten gelen kategori listede yoksa bile seçili görünür.
   const categoryOptions = Object.fromEntries([...(categories.data ?? []), ...(category ? [category] : [])].map((c) => [c, c]))
 
   return (
     <>
       <PageHeader title="Ürünler">
-        <Button onClick={() => setEditing('new')}>Ürün ekle</Button>
+        {canPlan && <Button onClick={() => setEditing('new')}>Ürün ekle</Button>}
       </PageHeader>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <SearchInput label="Stok kodu veya ad ara" value={search} onChange={(value) => setFilter('search', value)} />
@@ -79,9 +81,11 @@ export default function ProductsPage() {
                   <td><StatusBadge status={product.isActive ? 'Active' : 'Passive'} /></td>
                   <td className="whitespace-nowrap text-slate-600">{formatDate(product.createdAt)}</td>
                   <td>
-                    <Button variant="secondary" aria-label={`${product.stockCode}: Düzenle`} onClick={() => setEditing(product)}>
-                      Düzenle
-                    </Button>
+                    {canPlan && (
+                      <Button variant="secondary" aria-label={`${product.stockCode}: Düzenle`} onClick={() => setEditing(product)}>
+                        Düzenle
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}

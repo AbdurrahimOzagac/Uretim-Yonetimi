@@ -8,6 +8,7 @@ import {
   Button, Card, DateWarning, FilterCheckbox, FilterSelect, PageHeader, Pagination, QueryView, SearchInput, StatusBadge, Table,
 } from '../components/ui.tsx'
 import { formatDate, machineStatusLabels, machineTypeLabels } from '../lib/format.ts'
+import { usePermissions } from '../lib/session.ts'
 import { useListParams } from '../lib/useListParams.ts'
 
 const headers = [
@@ -38,12 +39,13 @@ export default function MachinesPage() {
     queryFn: () => api.get<Paged<Machine>>('/machines', params),
     placeholderData: keepPreviousData,
   })
+  const can = usePermissions()
   const filtered = search || status || type || maintenanceDue
 
   return (
     <>
       <PageHeader title="Makineler">
-        <Button onClick={() => setAdding(true)}>Makine ekle</Button>
+        {can('ManageMachines') && <Button onClick={() => setAdding(true)}>Makine ekle</Button>}
       </PageHeader>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -68,11 +70,11 @@ export default function MachinesPage() {
                   to={`/machines/${machine.id}`}
                   name={machine.code}
                   action="Detay"
-                  extra={
+                  extra={can('StopMachines') && (
                     <Button variant="secondary" aria-label={`${machine.code}: Durumu değiştir`} className="whitespace-nowrap" onClick={() => setChanging(machine)}>
                       Durum
                     </Button>
-                  }
+                  )}
                 >
                   <td className="font-medium whitespace-nowrap">{machine.code}</td>
                   <td>{machine.name}</td>

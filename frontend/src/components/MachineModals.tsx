@@ -4,7 +4,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 import { api } from '../api/client.ts'
 import type { Machine, MachineStatus, MachineType } from '../api/types.ts'
-import { machineStatusLabels, machineTypeLabels } from '../lib/format.ts'
+import { machineStatusLabels, machineTypeLabels, stopCategoryLabels } from '../lib/format.ts'
 import { codeField, nameField, optionalDay, optionalText, showServerError } from '../lib/forms.ts'
 import { ErrorMessage, FormActions, Modal, SelectField, TextAreaField, TextField } from './ui.tsx'
 
@@ -67,8 +67,9 @@ export function MachineModal({ machine, onClose }: { machine: Machine | null; on
 }
 
 const statusSchema = z
-  .object({ status: z.string(), reason: optionalText(500) })
-  .refine(({ status, reason }) => status === 'Active' || reason, { path: ['reason'], message: 'Makinenin neden durduğunu yazın.' })
+  .object({ status: z.string(), category: z.string().transform((value) => value || null), reason: optionalText(500) })
+  .refine(({ status, category }) => status === 'Active' || category, { path: ['category'], message: 'Makinenin neden durduğunu seçin.' })
+  .refine(({ category, reason }) => category !== 'Other' || reason, { path: ['reason'], message: 'Nedeni kısaca yazın.' })
 
 export function MachineStatusModal({ machine, onClose }: { machine: Machine; onClose: () => void }) {
   const queryClient = useQueryClient()
@@ -76,17 +77,18 @@ export function MachineStatusModal({ machine, onClose }: { machine: Machine; onC
   const options = Object.fromEntries(Object.entries(machineStatusLabels).filter(([status]) => status !== machine.status))
   const { register, control, handleSubmit, setError, formState } = useForm({
     resolver: zodResolver(statusSchema),
-    defaultValues: { status: machine.status === 'Active' ? 'Maintenance' : ('Active' satisfies MachineStatus), reason: '' },
+    defaultValues: { status: machine.status === 'Active' ? 'Maintenance' : ('Active' satisfies MachineStatus), category: '', reason: '' },
   })
-  const stopping = useWatch({ control, name: 'status' }) !== 'Active'
+  const [status, category] = useWatch({ control, name: ['status', 'category'] })
+  const stopping = status !== 'Active'
   const { errors } = formState
 
   const submit = handleSubmit(async (values) => {
     try {
-      await api.put(`/machines/${machine.id}/status`, values)
+      await api.put(`/machines/${machine.id}/status`, stopping ? values : { ...values, category: null })
       onClose()
     } catch (error) {
-      showServerError(error, ['reason'], setError)
+      showServerError(error, ['category', 'reason'], setError)
     }
     void queryClient.invalidateQueries()
   })
@@ -95,12 +97,20 @@ export function MachineStatusModal({ machine, onClose }: { machine: Machine; onC
     <Modal title={`${machine.code} durumunu değiştir`} onClose={onClose}>
       <form onSubmit={submit} noValidate className="space-y-3">
         <SelectField label="Yeni durum" options={options} {...register('status')} />
+        {stopping && (
+          <SelectField label="Neden *" placeholder="Seçin" options={stopCategoryLabels} error={errors.category?.message} {...register('category')} />
+        )}
         <TextAreaField
-          label={stopping ? 'Neden *' : 'Açıklama'}
+          label={category === 'Other' && stopping ? 'Açıklama *' : 'Açıklama'}
           placeholder={stopping ? 'Örnek: hidrolik yağ kaçağı' : 'Örnek: conta değişti'}
           error={errors.reason?.message}
           {...register('reason')}
         />
+        {stopping && machine.runningWorkOrderId && (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            Bu makinede #{machine.runningWorkOrderId} numaralı iş çalışıyor. Makineyi durdurursanız iş duraklatılır.
+          </p>
+        )}
         {errors.root && <ErrorMessage message={errors.root.message!} />}
         <FormActions pending={formState.isSubmitting} submitLabel="Kaydet" onClose={onClose} />
       </form>

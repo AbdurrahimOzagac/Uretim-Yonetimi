@@ -24,6 +24,9 @@ public class WorkOrderQuery : PageQuery
     /// <summary>true ise yalnızca termini geçmiş açık işler.</summary>
     public bool Overdue { get; set; }
 
+    /// <summary>true ise yalnızca bekleyen, duraklatılmış ve devam eden işler.</summary>
+    public bool Open { get; set; }
+
     /// <summary>true ise yalnızca bana atanan işler.</summary>
     public bool AssignedToMe { get; set; }
 

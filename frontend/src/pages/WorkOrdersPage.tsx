@@ -14,6 +14,7 @@ import {
 import WorkOrderTable from '../components/WorkOrderTable.tsx'
 import { dayFromToday, machineStatusLabels, priorityLabels, workOrderStatusLabels } from '../lib/format.ts'
 import { optionalDay, optionalText, quantityField, showServerError } from '../lib/forms.ts'
+import { useCan } from '../lib/session.ts'
 import { useListParams } from '../lib/useListParams.ts'
 
 const sorts = ['id', 'machine', 'product', 'priority', 'dueDate', 'status', 'progress']
@@ -21,6 +22,7 @@ const defaultSort = { sort: 'id', desc: true }
 
 export default function WorkOrdersPage() {
   const { page, get, setPage, setFilter, sorting, toggleSort } = useListParams(defaultSort, sorts)
+  const canPlan = useCan('Plan')
   const [creating, setCreating] = useState(false)
   const search = get('search')
   const status = get('status') in workOrderStatusLabels ? get('status') : ''
@@ -36,7 +38,7 @@ export default function WorkOrdersPage() {
   return (
     <>
       <PageHeader title="İş Emirleri">
-        <Button onClick={() => setCreating(true)}>İş emri oluştur</Button>
+        {canPlan && <Button onClick={() => setCreating(true)}>İş emri oluştur</Button>}
       </PageHeader>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <SearchInput label="Numara, makine veya ürün ara" value={search} onChange={(value) => setFilter('search', value)} />

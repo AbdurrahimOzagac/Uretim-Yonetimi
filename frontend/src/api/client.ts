@@ -10,6 +10,12 @@ export class ApiError extends Error {
   }
 }
 
+/** Oturum bitince çağrılır; giriş ekranını açan main.tsx'tir. */
+let onUnauthorized = () => {}
+export const setUnauthorizedHandler = (handler: () => void) => {
+  onUnauthorized = handler
+}
+
 type Params = Record<string, string | number | boolean | undefined>
 
 export const api = {
@@ -29,8 +35,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError('Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.', 0)
   }
+  if (response.status === 401 && path !== '/auth/login') onUnauthorized()
   if (!response.ok) throw await toApiError(response)
-  return response.json()
+  // Döndürecek bilgi yoksa sunucu 204 verir.
+  return response.status === 204 ? (undefined as T) : response.json()
 }
 
 async function toApiError(response: Response) {

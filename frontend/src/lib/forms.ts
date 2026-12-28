@@ -42,3 +42,5 @@ export function showServerError<T extends FieldValues>(error: unknown, fields: P
     setError('root', { message: error instanceof Error ? error.message : 'Beklenmeyen bir hata oluştu.' })
   }
 }
+
+export const passwordField = z.string().min(8, 'En az 8 karakter olmalıdır.').max(128, 'En fazla 128 karakter olabilir.')

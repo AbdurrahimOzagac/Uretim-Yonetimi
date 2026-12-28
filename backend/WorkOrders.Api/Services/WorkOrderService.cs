@@ -44,6 +44,7 @@ public class WorkOrderService(AppDbContext db, FactoryClock clock, CurrentUser u
         if (query.Status is { } status) orders = orders.Where(w => w.Status == status);
         if (query.Priority is { } priority) orders = orders.Where(w => w.Priority == priority);
         if (query.Overdue) orders = orders.Where(IsOverdue(clock.Today));
+        if (query.Open) orders = orders.Where(w => w.Status == WorkOrderStatus.Pending || w.Status == WorkOrderStatus.InProgress);
         if (query.AssignedToMe || query.CreatedByMe)
         {
             var userId = user.Id;

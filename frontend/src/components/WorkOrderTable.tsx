@@ -1,6 +1,7 @@
 import type { WorkOrder } from '../api/types.ts'
 import { formatDate } from '../lib/format.ts'
 import type { SortState } from '../lib/useListParams.ts'
+import { useCan } from '../lib/session.ts'
 import LinkRow from './LinkRow.tsx'
 import { DateWarning, Priority, Progress, StatusBadge, Table } from './ui.tsx'
 
@@ -23,6 +24,7 @@ type Props = {
 }
 
 export default function WorkOrderTable({ orders, empty, sorting, onSort }: Props) {
+  const canProduce = useCan('Produce')
   return (
     <Table
       headers={[...(onSort ? columns : columns.map((column) => column.label)), 'İşlem']}
@@ -31,7 +33,7 @@ export default function WorkOrderTable({ orders, empty, sorting, onSort }: Props
       empty={orders.length === 0 && empty}
     >
       {orders.map((order) => {
-        const producing = order.status === 'InProgress'
+        const producing = canProduce && order.status === 'InProgress'
         return (
           <LinkRow
             key={order.id}
@@ -55,7 +57,10 @@ export default function WorkOrderTable({ orders, empty, sorting, onSort }: Props
             </td>
             <td><Priority value={order.priority} /></td>
             <td><DateWarning date={order.dueDate} warning={order.isOverdue && 'Gecikti'} /></td>
-            <td><StatusBadge status={order.status} /></td>
+            <td>
+              <StatusBadge status={order.status} paused={order.isPaused} />
+              {order.assignedToName && <div className="mt-1 text-xs whitespace-nowrap text-slate-500">{order.assignedToName}</div>}
+            </td>
             <td><Progress produced={order.producedQuantity} target={order.targetQuantity} /></td>
           </LinkRow>
         )
