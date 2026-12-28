@@ -1,0 +1,52 @@
+name: work-orders
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: work_orders
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env dosyasını oluşturun}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5432:5432" # yalnızca bu bilgisayardan erişilebilir
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U app -d work_orders"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    environment:
+      ConnectionStrings__Default: Host=db;Database=work_orders;Username=app;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable
+    ports:
+      - "127.0.0.1:5080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # Image'da curl yok; isteği bash'in kendi TCP desteğiyle gönderiyoruz.
+      test:
+        - CMD
+        - bash
+        - -c
+        - exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health/live HTTP/1.0\r\n\r\n' >&3 && grep -q '200 OK' <&3
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
