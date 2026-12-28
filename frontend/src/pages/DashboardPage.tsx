@@ -4,6 +4,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { api } from '../api/client.ts'
 import type { Dashboard, Paged, WorkOrder } from '../api/types.ts'
 import { Card, PageHeader, Progress, QueryView, Table } from '../components/ui.tsx'
+import WorkOrderRow from '../components/WorkOrderRow.tsx'
 import { formatNumber, percent } from '../lib/format.ts'
 
 const refetchInterval = 30_000
@@ -124,16 +125,13 @@ function ActiveOrders() {
       <QueryView query={orders}>
         {(data) => (
           <Card>
-            <Table headers={['No', 'Makine', 'Ürün', 'İlerleme']} empty={data.items.length === 0 && 'Devam eden iş emri yok.'}>
+            <Table headers={['No', 'Makine', 'Ürün', 'İlerleme', 'İşlem']} empty={data.items.length === 0 && 'Devam eden iş emri yok.'}>
               {data.items.map((order) => (
-                <tr key={order.id}>
-                  <td>
-                    <Link to={`/work-orders/${order.id}`} className="font-medium text-blue-700 underline underline-offset-2">#{order.id}</Link>
-                  </td>
+                <WorkOrderRow key={order.id} order={order}>
                   <td>{order.machineCode}</td>
                   <td>{order.productName}</td>
                   <td><Progress produced={order.producedQuantity} target={order.targetQuantity} /></td>
-                </tr>
+                </WorkOrderRow>
               ))}
             </Table>
             {data.totalCount > data.items.length && (

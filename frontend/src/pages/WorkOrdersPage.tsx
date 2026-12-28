@@ -2,11 +2,12 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { z } from 'zod'
 import { api } from '../api/client.ts'
 import type { Machine, Paged, Product, WorkOrder, WorkOrderStatus } from '../api/types.ts'
 import SearchSelect, { type Option } from '../components/SearchSelect.tsx'
+import WorkOrderRow from '../components/WorkOrderRow.tsx'
 import {
   Button, Card, ErrorMessage, FormActions, Modal, PageHeader, Pagination, Progress, QueryView, SearchInput, StatusBadge, Table, TextField,
 } from '../components/ui.tsx'
@@ -21,6 +22,7 @@ const headers = [
   { label: 'Durum', sort: 'status' },
   { label: 'İlerleme', sort: 'progress' },
   { label: 'Oluşturulma', sort: 'createdAt' },
+  'İşlem',
 ]
 const sorts = ['id', 'machine', 'product', 'status', 'progress', 'createdAt']
 const defaultSort = { sort: 'id', desc: true }
@@ -66,18 +68,13 @@ export default function WorkOrdersPage() {
               empty={data.items.length === 0 && (search || status ? 'Bu filtrelere uyan iş emri yok.' : 'Henüz iş emri yok.')}
             >
               {data.items.map((order) => (
-                <tr key={order.id}>
-                  <td>
-                    <Link to={`/work-orders/${order.id}`} className="font-medium text-blue-700 underline underline-offset-2">
-                      #{order.id}
-                    </Link>
-                  </td>
+                <WorkOrderRow key={order.id} order={order}>
                   <td>{order.machineCode}<div className="text-slate-500">{order.machineName}</div></td>
                   <td>{order.productStockCode}<div className="text-slate-500">{order.productName}</div></td>
                   <td><StatusBadge status={order.status} /></td>
                   <td><Progress produced={order.producedQuantity} target={order.targetQuantity} /></td>
                   <td className="whitespace-nowrap text-slate-600">{formatDate(order.createdAt)}</td>
-                </tr>
+                </WorkOrderRow>
               ))}
             </Table>
             <Pagination {...data} onChange={setPage} />

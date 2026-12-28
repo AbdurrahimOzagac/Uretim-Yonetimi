@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { z } from 'zod'
 import { api } from '../api/client.ts'
 import type { Paged, ProductionRecord, WorkOrder } from '../api/types.ts'
@@ -120,6 +120,7 @@ const schema = z.object({ quantity: quantityField })
 
 function ProductionForm({ order }: { order: WorkOrder }) {
   const queryClient = useQueryClient()
+  const { state } = useLocation()
   const [saved, setSaved] = useState<number | null>(null)
   // Bağlantı koparsa kaydın yapılıp yapılmadığını bilemeyiz. Aynı miktar aynı numarayla
   // tekrar gönderilir; sunucu ilkini kaydettiyse ikinci kez saymaz.
@@ -150,6 +151,7 @@ function ProductionForm({ order }: { order: WorkOrder }) {
       <TextField
         label="Miktar (adet)"
         inputMode="numeric"
+        autoFocus={state?.enterProduction === true}
         hint={`En fazla ${formatNumber(order.targetQuantity - order.producedQuantity)} adet`}
         error={errors.quantity?.message}
         {...register('quantity')}
