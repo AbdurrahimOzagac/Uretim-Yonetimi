@@ -1,6 +1,9 @@
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
+using WorkOrders.Api.Common;
 using WorkOrders.Api.Data;
+using WorkOrders.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,11 +17,21 @@ builder.Services.AddDbContextPool<AppDbContext>(options => options
     .UseNpgsql(connectionString)
     .UseSnakeCaseNamingConvention());
 
-builder.Services.AddControllers();
+builder.Services.AddScoped<MachineService>();
+builder.Services.AddScoped<ProductService>();
+
+builder.Services.AddControllers().AddJsonOptions(options =>
+{
+    // Durumlar JSON içinde sayı değil metin olur: "Active", "Maintenance".
+    options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
+    // Bozuk JSON hatasında C# tip adlarını dışarı sızdırma.
+    options.AllowInputFormatterExceptionMessages = false;
+});
 builder.Services.AddOpenApi();
 
 // Tüm hatalar aynı standart JSON biçiminde (RFC 9457 ProblemDetails) döner.
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<AppExceptionHandler>();
 
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>("database", tags: ["ready"]);
