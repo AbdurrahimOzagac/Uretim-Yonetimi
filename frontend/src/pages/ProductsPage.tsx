@@ -12,13 +12,23 @@ import { formatDate, formatNumber } from '../lib/format.ts'
 import { codeField, nameField, showServerError } from '../lib/forms.ts'
 import { useListParams } from '../lib/useListParams.ts'
 
+const headers = [
+  { label: 'Stok kodu', sort: 'stockCode' },
+  { label: 'Ad', sort: 'name' },
+  { label: 'Birim üretim süresi', sort: 'unitProductionSeconds' },
+  { label: 'Eklenme', sort: 'createdAt' },
+  'İşlem',
+]
+const sorts = ['stockCode', 'name', 'unitProductionSeconds', 'createdAt']
+const defaultSort = { sort: 'stockCode', desc: false }
+
 export default function ProductsPage() {
-  const { page, get, setPage, setFilter } = useListParams()
+  const { page, get, setPage, setFilter, sorting, toggleSort } = useListParams(defaultSort, sorts)
   const [editing, setEditing] = useState<Product | 'new' | null>(null)
   const search = get('search')
   const products = useQuery({
-    queryKey: ['products', { page, search }],
-    queryFn: () => api.get<Paged<Product>>('/products', { page, search }),
+    queryKey: ['products', { page, search, ...sorting }],
+    queryFn: () => api.get<Paged<Product>>('/products', { page, search, ...sorting }),
     placeholderData: keepPreviousData,
   })
 
@@ -35,7 +45,9 @@ export default function ProductsPage() {
         {(data) => (
           <Card>
             <Table
-              headers={['Stok kodu', 'Ad', 'Birim üretim süresi', 'Eklenme', 'İşlem']}
+              headers={headers}
+              sorting={sorting}
+              onSort={toggleSort}
               empty={data.items.length === 0 && (search ? 'Bu aramaya uyan ürün yok.' : 'Henüz ürün yok.')}
             >
               {data.items.map((product) => (

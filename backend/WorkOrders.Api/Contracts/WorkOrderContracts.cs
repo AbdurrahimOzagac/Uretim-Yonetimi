@@ -4,8 +4,14 @@ using WorkOrders.Api.Entities;
 
 namespace WorkOrders.Api.Contracts;
 
+public enum WorkOrderSort { Id, Machine, Product, Status, Progress, CreatedAt }
+
 public class WorkOrderQuery : PageQuery
 {
+    // Varsayılan: en yeni iş emri en üstte.
+    public WorkOrderSort Sort { get; set; } = WorkOrderSort.Id;
+    public bool Desc { get; set; } = true;
+
     /// <summary>İş emri numarası, makine veya ürün (kod ya da ad).</summary>
     [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
     public string? Search { get; set; }

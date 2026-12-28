@@ -10,7 +10,7 @@ export class ApiError extends Error {
   }
 }
 
-type Params = Record<string, string | number | undefined>
+type Params = Record<string, string | number | boolean | undefined>
 
 export const api = {
   get: <T>(path: string, params?: Params) => request<T>('GET', path + toQuery(params)),

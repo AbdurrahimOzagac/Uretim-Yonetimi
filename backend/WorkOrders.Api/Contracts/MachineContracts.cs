@@ -4,8 +4,13 @@ using WorkOrders.Api.Entities;
 
 namespace WorkOrders.Api.Contracts;
 
+public enum MachineSort { Code, Name, Status, CreatedAt }
+
 public class MachineQuery : PageQuery
 {
+    public MachineSort Sort { get; set; } = MachineSort.Code;
+    public bool Desc { get; set; }
+
     [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
     public string? Search { get; set; }
 

@@ -314,4 +314,36 @@ public class WorkOrderTests(ApiFixture api)
         Assert.Equal(900_000_000, after.TopMachines.Single(m => m.MachineId == active.MachineId).ProducedQuantity);
         Assert.InRange(after.TopMachines.Count, 3, 10);
     }
+
+    [Fact]
+    public async Task List_SortsByEveryColumn()
+    {
+        // a: iptal %0, b: tamamlandı %100, c: devam ediyor %50, d: bekliyor %0
+        var product = await CreateProductAsync();
+        var a = await CreateOrderAsync(productId: product.Id);
+        await CancelAsync(a.Id);
+        var b = await CreateOrderAsync(productId: product.Id);
+        await StartAsync(b.Id);
+        await ProduceAsync(b.Id, 100);
+        var c = await CreateOrderAsync(productId: product.Id);
+        await StartAsync(c.Id);
+        await ProduceAsync(c.Id, 50);
+        var d = await CreateOrderAsync(productId: product.Id);
+        var byMachine = new[] { a, b, c, d }.OrderBy(o => o.MachineCode, StringComparer.Ordinal).Select(o => o.Id).ToArray();
+
+        async Task AssertOrderAsync(string sort, params long[] expected)
+        {
+            var asc = await ListAsync($"productId={product.Id}&sort={sort}&desc=false");
+            var desc = await ListAsync($"productId={product.Id}&sort={sort}&desc=true");
+            Assert.Equal(expected, asc!.Items.Select(o => o.Id));
+            Assert.Equal(expected.Reverse(), desc!.Items.Select(o => o.Id));
+        }
+
+        await AssertOrderAsync("id", a.Id, b.Id, c.Id, d.Id);
+        await AssertOrderAsync("createdAt", a.Id, b.Id, c.Id, d.Id);
+        await AssertOrderAsync("status", d.Id, c.Id, b.Id, a.Id);
+        await AssertOrderAsync("progress", a.Id, d.Id, c.Id, b.Id);
+        await AssertOrderAsync("machine", byMachine);
+        await AssertOrderAsync("product", a.Id, b.Id, c.Id, d.Id);
+    }
 }

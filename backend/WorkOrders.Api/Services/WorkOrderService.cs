@@ -42,7 +42,21 @@ public class WorkOrderService(AppDbContext db)
                 : orders.Where(w => machineIds.Contains(w.MachineId) || productIds.Contains(w.ProductId));
         }
 
-        return orders.OrderByDescending(w => w.Id).ToPagedResultAsync(query, ToResponse, ct);
+        var sorted = query.Sort switch
+        {
+            WorkOrderSort.Machine => orders.SortBy(w => w.Machine.Code, query.Desc).ThenSortBy(w => w.Id, query.Desc),
+            WorkOrderSort.Product => orders.SortBy(w => w.Product.StockCode, query.Desc).ThenSortBy(w => w.Id, query.Desc),
+            // Alfabetik değil, iş akışındaki sıra: bekliyor, devam ediyor, tamamlandı, iptal edildi.
+            WorkOrderSort.Status => orders.SortBy(w =>
+                w.Status == WorkOrderStatus.Pending ? 0 :
+                w.Status == WorkOrderStatus.InProgress ? 1 :
+                w.Status == WorkOrderStatus.Completed ? 2 : 3, query.Desc).ThenSortBy(w => w.Id, query.Desc),
+            WorkOrderSort.Progress => orders.SortBy(w => (double)w.ProducedQuantity / w.TargetQuantity, query.Desc)
+                .ThenSortBy(w => w.Id, query.Desc),
+            // Numara oluşturulma sırasıyla arttığı için tarih sıralaması da onu kullanır (hazır index).
+            _ => orders.SortBy(w => w.Id, query.Desc)
+        };
+        return sorted.ToPagedResultAsync(query, ToResponse, ct);
     }
 
     public async Task<WorkOrderResponse> GetAsync(long id, CancellationToken ct) =>

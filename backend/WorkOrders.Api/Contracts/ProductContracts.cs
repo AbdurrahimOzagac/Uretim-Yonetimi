@@ -3,8 +3,13 @@ using WorkOrders.Api.Common;
 
 namespace WorkOrders.Api.Contracts;
 
+public enum ProductSort { StockCode, Name, UnitProductionSeconds, CreatedAt }
+
 public class ProductQuery : PageQuery
 {
+    public ProductSort Sort { get; set; } = ProductSort.StockCode;
+    public bool Desc { get; set; }
+
     [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
     public string? Search { get; set; }
 }

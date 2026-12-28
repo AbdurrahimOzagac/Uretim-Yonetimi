@@ -57,6 +57,8 @@ Kritik kurallar veritabanında da korunur: makine başına en fazla bir devam ed
 | `POST /api/work-orders/{id}/production-records` | Üretim girer; isteğe bağlı `requestId` çift kaydı önler |
 | `GET /api/dashboard` | Özet sayılar ve en çok üreten 10 makine |
 
+Listelerde `sort` (sütun adı) ve `desc` (`true`/`false`) ile sıralama yapılır.
+
 Hatalar `ProblemDetails` biçiminde döner: 400 geçersiz veri, 404 kayıt yok, 409 kural çakışması.
 
 ## Testler
@@ -90,6 +92,8 @@ Eşzamanlı istekler satır kilidiyle sıraya girer; veritabanı kısıtları ik
 | Dashboard | 68 ms |
 
 20 eşzamanlı istekte p95: liste 35 ms, arama 138 ms, dashboard 169 ms.
+
+İş emri listesini farklı sütunlara göre sıralamak 25–190 ms sürer.
 
 Bu ölçekte cache veya özet tablo gerekmedi. Arama, son sayfalar ve dashboard süresi veriyle birlikte büyür; on milyonlarca iş emrinde ilk ele alınacak yerler bunlardır.
 

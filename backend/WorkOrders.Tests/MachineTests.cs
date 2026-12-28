@@ -153,4 +153,32 @@ public class MachineTests(ApiFixture api)
         var fetched = await _client.GetFromJsonAsync<MachineResponse>($"/api/machines/{machine.Id}", ApiFixture.Json);
         Assert.Equal(expected == HttpStatusCode.OK ? MachineStatus.Passive : MachineStatus.Active, fetched!.Status);
     }
+
+    [Theory]
+    [InlineData("Name", false, "Cam,Çark,Dişli,Işık,İğne")]
+    [InlineData("Name", true, "İğne,Işık,Dişli,Çark,Cam")]
+    [InlineData("Code", true, "Çark,İğne,Cam,Işık,Dişli")]
+    [InlineData("CreatedAt", false, "Dişli,Işık,Cam,İğne,Çark")]
+    public async Task List_SortsWholeListAcrossPages(string sort, bool desc, string expected)
+    {
+        var prefix = ApiFixture.NewCode("S");
+        var names = new[] { "Dişli", "Işık", "Cam", "İğne", "Çark" };
+        for (var i = 0; i < names.Length; i++) await CreateAsync($"{prefix}-{i}", names[i]);
+
+        var actual = new List<string>();
+        for (var page = 1; page <= 3; page++)
+        {
+            var result = await _client.GetFromJsonAsync<PagedResult<MachineResponse>>(
+                $"/api/machines?search={prefix}&sort={sort}&desc={desc}&page={page}&pageSize=2", ApiFixture.Json);
+            actual.AddRange(result!.Items.Select(m => m.Name));
+        }
+        Assert.Equal(expected.Split(','), actual);
+    }
+
+    [Theory]
+    [InlineData("machines")]
+    [InlineData("products")]
+    [InlineData("work-orders")]
+    public async Task List_UnknownSort_Returns400(string path) =>
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync($"/api/{path}?sort=bilinmeyen")).StatusCode);
 }

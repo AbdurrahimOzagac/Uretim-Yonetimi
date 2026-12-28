@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import type { MachineStatus, WorkOrderStatus } from '../api/types.ts'
 import { formatNumber, machineStatusLabels, percent, workOrderStatusLabels } from '../lib/format.ts'
+import type { SortState } from '../lib/useListParams.ts'
 
 const inputClass =
   'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-offset-2 focus:outline-2 focus:outline-blue-600 aria-invalid:border-red-500 disabled:bg-slate-100'
@@ -103,17 +104,63 @@ export function QueryView<T>({ query, children }: { query: QueryLike<T>; childre
   )
 }
 
-export function Table({ headers, empty, children }: { headers: string[]; empty?: string | false; children: ReactNode }) {
+function SortableHeader({
+  label,
+  direction,
+  onClick,
+}: {
+  label: string
+  direction?: 'ascending' | 'descending'
+  onClick: () => void
+}) {
+  const arrow = (active: boolean) => (active ? 'stroke-blue-600' : 'stroke-slate-300 group-hover:stroke-slate-400')
+  return (
+    <th scope="col" aria-sort={direction} className="px-2 py-1.5 font-medium whitespace-nowrap">
+      <button
+        type="button"
+        onClick={onClick}
+        className={`group flex cursor-pointer items-center gap-1.5 rounded px-2 py-1.5 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600 ${direction ? 'text-slate-900' : ''}`}
+      >
+        {label}
+        <svg aria-hidden="true" viewBox="0 0 10 14" className="h-3.5 w-2.5 fill-none stroke-2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 5l3-3 3 3" className={arrow(direction === 'ascending')} />
+          <path d="M2 9l3 3 3-3" className={arrow(direction === 'descending')} />
+        </svg>
+      </button>
+    </th>
+  )
+}
+
+type Header = string | { label: string; sort: string }
+
+type TableProps = {
+  headers: Header[]
+  empty?: string | false
+  sorting?: SortState
+  onSort?: (sort: string) => void
+  children: ReactNode
+}
+
+export function Table({ headers, empty, sorting, onSort, children }: TableProps) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-slate-200 text-slate-500">
           <tr>
-            {headers.map((header) => (
-              <th key={header} scope="col" className="px-4 py-3 font-medium whitespace-nowrap">
-                {header}
-              </th>
-            ))}
+            {headers.map((header) =>
+              typeof header === 'string' ? (
+                <th key={header} scope="col" className="px-4 py-3 font-medium whitespace-nowrap">
+                  {header}
+                </th>
+              ) : (
+                <SortableHeader
+                  key={header.sort}
+                  label={header.label}
+                  direction={sorting?.sort === header.sort ? (sorting.desc ? 'descending' : 'ascending') : undefined}
+                  onClick={() => onSort?.(header.sort)}
+                />
+              ),
+            )}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 [&_td]:px-4 [&_td]:py-3">{children}</tbody>

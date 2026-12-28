@@ -14,14 +14,25 @@ import { formatDate, machineStatusLabels, workOrderStatusLabels } from '../lib/f
 import { quantityField, showServerError } from '../lib/forms.ts'
 import { useListParams } from '../lib/useListParams.ts'
 
+const headers = [
+  { label: 'No', sort: 'id' },
+  { label: 'Makine', sort: 'machine' },
+  { label: 'Ürün', sort: 'product' },
+  { label: 'Durum', sort: 'status' },
+  { label: 'İlerleme', sort: 'progress' },
+  { label: 'Oluşturulma', sort: 'createdAt' },
+]
+const sorts = ['id', 'machine', 'product', 'status', 'progress', 'createdAt']
+const defaultSort = { sort: 'id', desc: true }
+
 export default function WorkOrdersPage() {
-  const { page, get, setPage, setFilter } = useListParams()
+  const { page, get, setPage, setFilter, sorting, toggleSort } = useListParams(defaultSort, sorts)
   const [creating, setCreating] = useState(false)
   const search = get('search')
   const status = get('status') in workOrderStatusLabels ? get('status') : ''
   const orders = useQuery({
-    queryKey: ['work-orders', { page, search, status }],
-    queryFn: () => api.get<Paged<WorkOrder>>('/work-orders', { page, search, status }),
+    queryKey: ['work-orders', { page, search, status, ...sorting }],
+    queryFn: () => api.get<Paged<WorkOrder>>('/work-orders', { page, search, status, ...sorting }),
     placeholderData: keepPreviousData,
   })
 
@@ -49,7 +60,9 @@ export default function WorkOrdersPage() {
         {(data) => (
           <Card>
             <Table
-              headers={['No', 'Makine', 'Ürün', 'Durum', 'İlerleme', 'Oluşturulma']}
+              headers={headers}
+              sorting={sorting}
+              onSort={toggleSort}
               empty={data.items.length === 0 && (search || status ? 'Bu filtrelere uyan iş emri yok.' : 'Henüz iş emri yok.')}
             >
               {data.items.map((order) => (

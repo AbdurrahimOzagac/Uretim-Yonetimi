@@ -27,7 +27,14 @@ public class MachineService(AppDbContext db)
             machines = machines.Where(m => EF.Functions.Like(m.SearchText, pattern, SearchText.Escape));
         }
 
-        return machines.OrderBy(m => m.Code).ToPagedResultAsync(query, ToResponse, ct);
+        var sorted = query.Sort switch
+        {
+            MachineSort.Name => machines.SortBy(m => EF.Functions.Collate(m.Name, Sorting.TurkishCollation), query.Desc),
+            MachineSort.Status => machines.SortBy(m => m.Status, query.Desc),
+            MachineSort.CreatedAt => machines.SortBy(m => m.CreatedAt, query.Desc),
+            _ => machines.SortBy(m => m.Code, query.Desc)
+        };
+        return sorted.ThenSortBy(m => m.Id, query.Desc).ToPagedResultAsync(query, ToResponse, ct);
     }
 
     public async Task<MachineResponse> GetAsync(int id, CancellationToken ct) =>

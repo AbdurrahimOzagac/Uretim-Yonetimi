@@ -15,16 +15,26 @@ import { useListParams } from '../lib/useListParams.ts'
 const statuses = Object.entries(machineStatusLabels) as [MachineStatus, string][]
 const selectClass = 'rounded-md border border-slate-300 bg-white px-2 py-2 text-sm'
 
+const headers = [
+  { label: 'Kod', sort: 'code' },
+  { label: 'Ad', sort: 'name' },
+  { label: 'Durum', sort: 'status' },
+  'Durumu değiştir',
+  { label: 'Eklenme', sort: 'createdAt' },
+]
+const sorts = ['code', 'name', 'status', 'createdAt']
+const defaultSort = { sort: 'code', desc: false }
+
 export default function MachinesPage() {
-  const { page, get, setPage, setFilter } = useListParams()
+  const { page, get, setPage, setFilter, sorting, toggleSort } = useListParams(defaultSort, sorts)
   const [adding, setAdding] = useState(false)
   const queryClient = useQueryClient()
 
   const search = get('search')
   const status = get('status') in machineStatusLabels ? get('status') : ''
   const machines = useQuery({
-    queryKey: ['machines', { page, search, status }],
-    queryFn: () => api.get<Paged<Machine>>('/machines', { page, search, status }),
+    queryKey: ['machines', { page, search, status, ...sorting }],
+    queryFn: () => api.get<Paged<Machine>>('/machines', { page, search, status, ...sorting }),
     placeholderData: keepPreviousData,
   })
 
@@ -60,7 +70,9 @@ export default function MachinesPage() {
         {(data) => (
           <Card>
             <Table
-              headers={['Kod', 'Ad', 'Durum', 'Durumu değiştir', 'Eklenme']}
+              headers={headers}
+              sorting={sorting}
+              onSort={toggleSort}
               empty={data.items.length === 0 && (search || status ? 'Bu filtrelere uyan makine yok.' : 'Henüz makine yok.')}
             >
               {data.items.map((machine) => (

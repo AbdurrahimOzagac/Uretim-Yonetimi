@@ -24,7 +24,14 @@ public class ProductService(AppDbContext db)
             products = products.Where(p => EF.Functions.Like(p.SearchText, pattern, SearchText.Escape));
         }
 
-        return products.OrderBy(p => p.StockCode).ToPagedResultAsync(query, ToResponse, ct);
+        var sorted = query.Sort switch
+        {
+            ProductSort.Name => products.SortBy(p => EF.Functions.Collate(p.Name, Sorting.TurkishCollation), query.Desc),
+            ProductSort.UnitProductionSeconds => products.SortBy(p => p.UnitProductionSeconds, query.Desc),
+            ProductSort.CreatedAt => products.SortBy(p => p.CreatedAt, query.Desc),
+            _ => products.SortBy(p => p.StockCode, query.Desc)
+        };
+        return sorted.ThenSortBy(p => p.Id, query.Desc).ToPagedResultAsync(query, ToResponse, ct);
     }
 
     public async Task<ProductResponse> GetAsync(int id, CancellationToken ct) =>

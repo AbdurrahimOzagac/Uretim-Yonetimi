@@ -78,4 +78,17 @@ public class ProductTests(ApiFixture api)
             new { stockCode = "X", name = "X", unitProductionSeconds = 1 });
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task List_SortsByUnitDuration()
+    {
+        var prefix = ApiFixture.NewCode("D");
+        foreach (var seconds in new[] { 10, 9, 100 })
+            await _client.PostAsJsonAsync("/api/products",
+                new { stockCode = $"{prefix}-{seconds}", name = "Vida", unitProductionSeconds = seconds });
+
+        var page = await _client.GetFromJsonAsync<PagedResult<ProductResponse>>(
+            $"/api/products?search={prefix}&sort=unitProductionSeconds&desc=true", ApiFixture.Json);
+        Assert.Equal([100m, 10m, 9m], page!.Items.Select(p => p.UnitProductionSeconds));
+    }
 }
