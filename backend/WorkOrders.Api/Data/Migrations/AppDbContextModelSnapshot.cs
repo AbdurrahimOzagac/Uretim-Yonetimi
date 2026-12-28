@@ -316,6 +316,32 @@ namespace WorkOrders.Api.Data.Migrations
                     b.ToTable("audit_entries", (string)null);
                 });
 
+            modelBuilder.Entity("WorkOrders.Api.Entities.FactorySettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("time_zone");
+
+                    b.PrimitiveCollection<int[]>("WorkingDays")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("working_days");
+
+                    b.HasKey("Id")
+                        .HasName("pk_factory_settings");
+
+                    b.ToTable("factory_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_factory_settings_single", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("WorkOrders.Api.Entities.Machine", b =>
                 {
                     b.Property<int>("Id")
@@ -457,6 +483,35 @@ namespace WorkOrders.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("WorkOrders.Api.Entities.MachineTimeDaily", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<short>("Shift")
+                        .HasColumnType("smallint")
+                        .HasColumnName("shift");
+
+                    b.Property<int>("MachineId")
+                        .HasColumnType("integer")
+                        .HasColumnName("machine_id");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<double>("Seconds")
+                        .HasColumnType("double precision")
+                        .HasColumnName("seconds");
+
+                    b.HasKey("Day", "Shift", "MachineId", "Kind")
+                        .HasName("pk_machine_time_daily");
+
+                    b.ToTable("machine_time_daily", (string)null);
+                });
+
             modelBuilder.Entity("WorkOrders.Api.Entities.Product", b =>
                 {
                     b.Property<int>("Id")
@@ -533,6 +588,47 @@ namespace WorkOrders.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("WorkOrders.Api.Entities.ProductionDaily", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<short>("Shift")
+                        .HasColumnType("smallint")
+                        .HasColumnName("shift");
+
+                    b.Property<int>("MachineId")
+                        .HasColumnType("integer")
+                        .HasColumnName("machine_id");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("integer")
+                        .HasColumnName("product_id");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.Property<decimal>("IdealSeconds")
+                        .HasPrecision(20, 2)
+                        .HasColumnType("numeric(20,2)")
+                        .HasColumnName("ideal_seconds");
+
+                    b.Property<long>("Quantity")
+                        .HasColumnType("bigint")
+                        .HasColumnName("quantity");
+
+                    b.Property<long>("ScrapQuantity")
+                        .HasColumnType("bigint")
+                        .HasColumnName("scrap_quantity");
+
+                    b.HasKey("Day", "Shift", "MachineId", "ProductId", "UserId")
+                        .HasName("pk_production_daily");
+
+                    b.ToTable("production_daily", (string)null);
+                });
+
             modelBuilder.Entity("WorkOrders.Api.Entities.ProductionRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -541,6 +637,10 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasColumnName("id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
 
                     b.Property<string>("OperatorName")
                         .HasMaxLength(100)
@@ -574,6 +674,10 @@ namespace WorkOrders.Api.Data.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("scrap_reason");
 
+                    b.Property<short>("Shift")
+                        .HasColumnType("smallint")
+                        .HasColumnName("shift");
+
                     b.Property<DateTimeOffset?>("VoidedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("voided_at");
@@ -584,12 +688,6 @@ namespace WorkOrders.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_production_records");
-
-                    b.HasIndex("RecordedAt")
-                        .HasDatabaseName("ix_production_records_recorded_at")
-                        .HasFilter("voided_at IS NULL");
-
-                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("RecordedAt"), new[] { "Quantity", "ScrapQuantity", "ScrapReason" });
 
                     b.HasIndex("RequestId")
                         .IsUnique()
@@ -606,6 +704,61 @@ namespace WorkOrders.Api.Data.Migrations
 
                             t.HasCheckConstraint("ck_production_records_scrap_reason", "(scrap_quantity = 0) = (scrap_reason IS NULL)\nAND scrap_reason IN ('Material', 'MachineFault', 'Setup', 'OperatorError', 'OutOfTolerance', 'Other')");
                         });
+                });
+
+            modelBuilder.Entity("WorkOrders.Api.Entities.ScrapDaily", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<short>("Shift")
+                        .HasColumnType("smallint")
+                        .HasColumnName("shift");
+
+                    b.Property<int>("MachineId")
+                        .HasColumnType("integer")
+                        .HasColumnName("machine_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("reason");
+
+                    b.Property<long>("Quantity")
+                        .HasColumnType("bigint")
+                        .HasColumnName("quantity");
+
+                    b.HasKey("Day", "Shift", "MachineId", "Reason")
+                        .HasName("pk_scrap_daily");
+
+                    b.ToTable("scrap_daily", (string)null);
+                });
+
+            modelBuilder.Entity("WorkOrders.Api.Entities.Shift", b =>
+                {
+                    b.Property<short>("No")
+                        .HasColumnType("smallint")
+                        .HasColumnName("no");
+
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("end_time");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("name");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("start_time");
+
+                    b.HasKey("No")
+                        .HasName("pk_shifts");
+
+                    b.ToTable("shifts", (string)null);
                 });
 
             modelBuilder.Entity("WorkOrders.Api.Entities.User", b =>
@@ -811,6 +964,9 @@ namespace WorkOrders.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_work_orders");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_work_orders_created_at");
 
                     b.HasIndex("DueDate")
                         .HasDatabaseName("ix_work_orders_due_date")

@@ -16,6 +16,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
     public DbSet<ProductionRecord> ProductionRecords => Set<ProductionRecord>();
     public DbSet<WorkOrderRun> WorkOrderRuns => Set<WorkOrderRun>();
+    public DbSet<ProductionDaily> ProductionDaily => Set<ProductionDaily>();
+    public DbSet<ScrapDaily> ScrapDaily => Set<ScrapDaily>();
+    public DbSet<MachineTimeDaily> MachineTimeDaily => Set<MachineTimeDaily>();
+    public DbSet<Shift> Shifts => Set<Shift>();
+    public DbSet<FactorySettings> FactorySettings => Set<FactorySettings>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     /// <summary>Oturum çerezlerini imzalayan anahtarlar. Burada durduğu için konteyner yenilenince oturumlar kapanmaz.</summary>

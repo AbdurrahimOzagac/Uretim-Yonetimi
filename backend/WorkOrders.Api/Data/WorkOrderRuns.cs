@@ -16,12 +16,6 @@ public static class WorkOrderRuns
             .Select(w => (long?)w.Id)
             .SingleOrDefaultAsync(ct);
 
-    /// <summary>İşin açık çalışma aralığını kapatır; açık aralık yoksa bir şey yapmaz.</summary>
-    public static Task EndRunAsync(this AppDbContext db, long workOrderId, RunEndReason reason, DateTimeOffset now, CancellationToken ct) =>
-        db.WorkOrderRuns
-            .Where(r => r.WorkOrderId == workOrderId && r.EndedAt == null)
-            .ExecuteUpdateAsync(r => r.SetProperty(x => x.EndedAt, now).SetProperty(x => x.EndReason, reason), ct);
-
     public static Task PauseAsync(this AppDbContext db, WorkOrder order, RunEndReason reason, DateTimeOffset now, CancellationToken ct)
     {
         order.Status = WorkOrderStatus.Pending;
@@ -32,9 +26,7 @@ public static class WorkOrderRuns
     public static async Task SetMachineStatusAsync(this AppDbContext db, Machine machine, MachineStatus status,
         StopCategory? category, string? reason, DateTimeOffset now, CancellationToken ct)
     {
-        await db.MachineStatusChanges
-            .Where(c => c.MachineId == machine.Id && c.EndedAt == null)
-            .ExecuteUpdateAsync(c => c.SetProperty(x => x.EndedAt, now), ct);
+        await db.EndMachineStatusAsync(machine.Id, now, ct);
         machine.Status = status;
         db.MachineStatusChanges.Add(new MachineStatusChange
         {

@@ -171,7 +171,7 @@ public class UserService(
         return new PagedResult<AuditEntryResponse>(
             page.Items.Select(a => new AuditEntryResponse(a.Id, a.At, a.UserId, a.UserName, a.Action, a.Subject, a.SubjectId,
                 a.SubjectLabel, a.Changes is null ? null : JsonSerializer.Deserialize<JsonElement>(a.Changes))).ToList(),
-            page.Page, page.PageSize, page.TotalCount);
+            page.Page, page.PageSize, page.TotalCount, page.HasMore);
     }
 
     private static List<string> RoleNames(IEnumerable<Role> roles) => roles.Distinct().Order().Select(r => r.ToString()).ToList();

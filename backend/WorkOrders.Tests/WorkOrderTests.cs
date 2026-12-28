@@ -525,36 +525,4 @@ public class WorkOrderTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         Assert.Contains("ProductId", (await rejected.ReadAsync<ValidationProblemDetails>()).Errors.Keys);
     }
-
-    [Fact]
-    public async Task ProductionReport_GroupsByFactoryDayAndSkipsVoided()
-    {
-        var order = await CreateStartedOrderAsync(target: 1000);
-        await api.WithDbAsync(db =>
-        {
-            ProductionRecord Record(string at, int quantity, int scrap = 0, ScrapReason? reason = null, bool voided = false) => new()
-            {
-                WorkOrderId = order.Id, Quantity = quantity, ScrapQuantity = scrap, ScrapReason = reason,
-                RecordedAt = DateTimeOffset.Parse(at), VoidedAt = voided ? DateTimeOffset.UtcNow : null
-            };
-            db.ProductionRecords.AddRange(
-                Record("2001-03-10T20:59:00Z", 10),                          // yerel 10 Mart 22:59
-                Record("2001-03-10T22:30:00Z", 20, 2, ScrapReason.Setup),    // yerel 11 Mart 00:30
-                Record("2001-03-12T10:00:00Z", 0, 5, ScrapReason.Material),
-                Record("2001-03-12T11:00:00Z", 500, voided: true),
-                Record("2001-03-12T22:30:00Z", 40));                         // yerel 13 Mart, aralık dışı
-            return db.SaveChangesAsync();
-        });
-
-        var report = await _client.GetFromJsonAsync<ProductionReportResponse>(
-            "/api/dashboard/production?from=2001-03-10&to=2001-03-12", ApiFixture.Json);
-        Assert.Equal([10L, 20L, 0L], report!.Days.Select(d => d.Quantity));
-        Assert.Equal((30L, 7L), (report.Quantity, report.ScrapQuantity));
-        Assert.Equal([ScrapReason.Material, ScrapReason.Setup], report.ScrapReasons.Select(r => r.Reason));
-
-        var last30 = await _client.GetFromJsonAsync<ProductionReportResponse>("/api/dashboard/production", ApiFixture.Json);
-        Assert.Equal(30, last30!.Days.Count);
-        foreach (var query in new[] { "from=2001-03-12&to=2001-03-10", "from=2001-01-01&to=2003-01-01", "from=abc" })
-            Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/dashboard/production?" + query)).StatusCode);
-    }
 }

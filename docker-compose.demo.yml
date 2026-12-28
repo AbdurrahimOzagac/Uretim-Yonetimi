@@ -1,0 +1,33 @@
+# Büyük veriyle deneme ve sunum ortamı: http://localhost:8081
+# Asıl uygulamadan bağımsızdır; kendi veritabanı vardır, sizin kayıtlarınıza dokunmaz.
+name: work-orders-demo
+
+services:
+  db:
+    extends:
+      file: docker-compose.yml
+      service: db
+    volumes:
+      - ./tools/demo:/demo:ro
+    ports: !override
+      - "127.0.0.1:5433:5432"
+
+  api:
+    extends:
+      file: docker-compose.yml
+      service: api
+    environment:
+      # Çerezler port ayırmaz; aynı ad iki ortamın oturumlarını birbirine karıştırırdı.
+      Auth__CookieName: work-orders-demo
+    ports: !override
+      - "127.0.0.1:5081:8080"
+
+  web:
+    extends:
+      file: docker-compose.yml
+      service: web
+    ports: !override
+      - "127.0.0.1:8081:80"
+
+volumes:
+  pgdata:

@@ -29,10 +29,5 @@ public class ProductionRecordConfiguration : IEntityTypeConfiguration<Production
 
         // İş emri detayında kayıtlar en yeniden eskiye gösterilir.
         builder.HasIndex(r => new { r.WorkOrderId, r.Id }).IsDescending(false, true);
-
-        // Tarih aralığı raporu: gereken bütün sütunlar index'te olduğu için tabloya gidilmez.
-        builder.HasIndex(r => r.RecordedAt)
-            .HasFilter("voided_at IS NULL")
-            .IncludeProperties(r => new { r.Quantity, r.ScrapQuantity, r.ScrapReason });
     }
 }

@@ -13,9 +13,10 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
 
 // Pool, her istekte sıfırdan DbContext oluşturmak yerine hazır olanları yeniden kullanır.
 // UseSnakeCaseNamingConvention: C#'taki TargetQuantity, veritabanında target_quantity olur.
-builder.Services.AddDbContextPool<AppDbContext>(options => options
+builder.Services.AddPooledDbContextFactory<AppDbContext>(options => options
     .UseNpgsql(connectionString)
     .UseSnakeCaseNamingConvention());
+builder.Services.AddScoped(services => services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext());
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<FactoryClock>();
@@ -26,6 +27,7 @@ builder.Services.AddScoped<MachineService>();
 builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<WorkOrderService>();
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<ReportService>();
 
 builder.Services.AddControllers().AddJsonOptions(options =>
 {
@@ -62,6 +64,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     // Dolu tabloya sütun veya index eklemek, normal sorguların 30 saniyelik sınırını aşabilir.
     database.SetCommandTimeout(TimeSpan.FromMinutes(30));
     await database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().SyncShiftsAsync(scope.ServiceProvider.GetRequiredService<FactoryClock>());
     await scope.ServiceProvider.GetRequiredService<UserService>().EnsureFirstAdminAsync();
 }
 

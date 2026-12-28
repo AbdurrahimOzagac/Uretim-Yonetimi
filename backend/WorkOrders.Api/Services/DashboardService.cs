@@ -9,8 +9,6 @@ namespace WorkOrders.Api.Services;
 public class DashboardService(AppDbContext db, WorkOrderService orders, FactoryClock clock)
 {
     private const int TopMachineCount = 10;
-    private const int DefaultReportDays = 30;
-    private const int MaxReportDays = 366;
 
     public async Task<DashboardResponse> GetAsync(CancellationToken ct)
     {
@@ -58,42 +56,24 @@ public class DashboardService(AppDbContext db, WorkOrderService orders, FactoryC
                 m.MachineId, machines[m.MachineId].Code, machines[m.MachineId].Name, m.Target, m.Produced)).ToList());
     }
 
-    public async Task<ProductionReportResponse> GetProductionAsync(ProductionReportQuery query, CancellationToken ct)
+    /// <summary>Makinelerin şu anki hâli: canlı durum panosu.</summary>
+    public async Task<List<MachineBoardResponse>> GetMachineBoardAsync(CancellationToken ct)
     {
-        var to = query.To ?? clock.Today;
-        var from = query.From ?? to.AddDays(-(DefaultReportDays - 1));
-        if (from > to)
-            throw new InvalidFieldException(nameof(query.From), "Başlangıç tarihi bitişten sonra olamaz.");
-        if (to.DayNumber - from.DayNumber >= MaxReportDays)
-            throw new InvalidFieldException(nameof(query.From), $"En fazla {MaxReportDays} günlük rapor alınabilir.");
-
-        var start = clock.StartOf(from);
-        var end = clock.StartOf(to.AddDays(1));
-        var rows = await db.Database.SqlQuery<ReportRow>($"""
-            SELECT (recorded_at AT TIME ZONE {clock.TimeZoneId})::date AS day,
-                   scrap_reason AS reason,
-                   sum(quantity)::bigint AS quantity,
-                   sum(scrap_quantity)::bigint AS scrap
-            FROM production_records
-            WHERE voided_at IS NULL AND recorded_at >= {start} AND recorded_at < {end}
-            GROUP BY 1, 2
-            """).ToListAsync(ct);
-
-        // Üretim olmayan günler de grafikte 0 olarak görünür.
-        var byDay = rows.ToLookup(r => r.Day);
-        var days = Enumerable.Range(0, to.DayNumber - from.DayNumber + 1)
-            .Select(from.AddDays)
-            .Select(day => new DailyProductionResponse(day, byDay[day].Sum(r => r.Quantity), byDay[day].Sum(r => r.Scrap)))
-            .ToList();
-        var reasons = rows
-            .Where(r => r.Reason is not null)
-            .GroupBy(r => Enum.Parse<ScrapReason>(r.Reason!))
-            .Select(g => new ScrapReasonResponse(g.Key, g.Sum(r => r.Scrap)))
-            .OrderByDescending(r => r.Quantity)
-            .ToList();
-
-        return new ProductionReportResponse(from, to, days.Sum(d => d.Quantity), days.Sum(d => d.ScrapQuantity), days, reasons);
+        var running = await db.WorkOrders.AsNoTracking()
+            .Where(w => w.Status == WorkOrderStatus.InProgress)
+            .Select(w => new { w.MachineId, w.Id, Product = w.Product.Name, w.ProducedQuantity, w.TargetQuantity })
+            .ToDictionaryAsync(w => w.MachineId, ct);
+        var stops = await db.MachineStatusChanges.AsNoTracking()
+            .Where(c => c.EndedAt == null && c.Category != null)
+            .ToDictionaryAsync(c => c.MachineId, ct);
+        var machines = await db.Machines.AsNoTracking().OrderBy(m => m.Code)
+            .Select(m => new { m.Id, m.Code, m.Name, m.Status }).ToListAsync(ct);
+        return machines.Select(m =>
+        {
+            var order = running.GetValueOrDefault(m.Id);
+            var stop = stops.GetValueOrDefault(m.Id);
+            return new MachineBoardResponse(m.Id, m.Code, m.Name, m.Status, stop?.Category, stop?.StartedAt,
+                order?.Id, order?.Product, order?.ProducedQuantity, order?.TargetQuantity);
+        }).ToList();
     }
-
-    private record ReportRow(DateOnly Day, string? Reason, long Quantity, long Scrap);
 }

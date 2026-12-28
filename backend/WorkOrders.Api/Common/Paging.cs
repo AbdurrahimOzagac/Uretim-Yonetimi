@@ -14,23 +14,31 @@ public class PageQuery
     public int PageSize { get; set; } = 20;
 }
 
-public record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
+/// <param name="HasMore">true ise kayıt sayısı TotalCount'tan fazladır: "10.000+".</param>
+public record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount, bool HasMore);
 
 public static class PagingExtensions
 {
     /// <summary>
+    /// Milyonlarca kaydı saymak ve atlamak pahalıdır, kimse de 500. sayfadan sonrasına elle bakmaz.
+    /// Bu sınırdan sonrası için arama ve filtre kullanılır.
+    /// </summary>
+    public const int MaxRows = 10_000;
+
+    /// <summary>
     /// Sorgu sıralanmış olmalıdır; yoksa sayfalar arasında kayıt tekrarlanabilir.
     /// Önce sayfa kesilir, sonra dönüştürülür: ilişkili tablolar yalnızca o sayfa için okunur.
     /// </summary>
+    /// <param name="unsorted">Aynı kayıtların sıralanmamış hâli; sayarken boşuna sıralanmasınlar diye verilir.</param>
     public static async Task<PagedResult<TResult>> ToPagedResultAsync<T, TResult>(
-        this IOrderedQueryable<T> query, PageQuery page, Expression<Func<T, TResult>> selector, CancellationToken ct)
+        this IOrderedQueryable<T> query, PageQuery page, Expression<Func<T, TResult>> selector, CancellationToken ct,
+        IQueryable<T>? unsorted = null)
     {
-        var totalCount = await query.CountAsync(ct);
-        var items = await query
-            .Skip((page.Page - 1) * page.PageSize)
-            .Take(page.PageSize)
-            .Select(selector)
-            .ToListAsync(ct);
-        return new PagedResult<TResult>(items, page.Page, page.PageSize, totalCount);
+        var count = await (unsorted ?? query).Take(MaxRows + 1).CountAsync(ct);
+        var skip = (page.Page - 1) * page.PageSize;
+        var items = skip >= Math.Min(count, MaxRows)
+            ? []
+            : await query.Skip(skip).Take(page.PageSize).Select(selector).ToListAsync(ct);
+        return new PagedResult<TResult>(items, page.Page, page.PageSize, Math.Min(count, MaxRows), count > MaxRows);
     }
 }

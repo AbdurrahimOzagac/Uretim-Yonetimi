@@ -3,6 +3,9 @@ name: work-orders
 services:
   db:
     image: postgres:18
+    # Varsayılan ayarlar çok küçük bir bilgisayara göredir. shm_size, paralel sorguların ortak belleğidir.
+    command: postgres -c shared_buffers=1GB -c work_mem=32MB -c maintenance_work_mem=512MB -c effective_cache_size=4GB -c max_wal_size=4GB -c random_page_cost=1.1
+    shm_size: 1gb
     environment:
       POSTGRES_DB: work_orders
       POSTGRES_USER: app

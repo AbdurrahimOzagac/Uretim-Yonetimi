@@ -13,8 +13,23 @@ public class DashboardController(DashboardService dashboard) : ControllerBase
     [HttpGet]
     public Task<DashboardResponse> Get(CancellationToken ct) => dashboard.GetAsync(ct);
 
-    /// <summary>Tarih aralığındaki günlük üretim, fire ve fire nedenleri.</summary>
-    [HttpGet("production")]
-    public Task<ProductionReportResponse> GetProduction([FromQuery] ProductionReportQuery query, CancellationToken ct) =>
-        dashboard.GetProductionAsync(query, ct);
+    /// <summary>Bütün makinelerin şu anki durumu ve üzerindeki iş.</summary>
+    [HttpGet("machines")]
+    public Task<List<MachineBoardResponse>> GetMachines(CancellationToken ct) => dashboard.GetMachineBoardAsync(ct);
+}
+
+[ApiController]
+[Route("api/reports")]
+public class ReportsController(ReportService reports) : ControllerBase
+{
+    /// <summary>Üretim, fire, duruş ve OEE; önceki aynı uzunluktaki dönemle birlikte.</summary>
+    [HttpGet]
+    [RequirePermission(Permission.ViewReports)]
+    public Task<ReportResponse> Get([FromQuery] ReportQuery query, CancellationToken ct) => reports.GetAsync(query, ct);
+
+    /// <summary>Operatörler, farklı ürünler adil karşılaştırılsın diye standart süreyle ölçülür.</summary>
+    [HttpGet("operators")]
+    [RequirePermission(Permission.CompareOperators)]
+    public Task<List<OperatorReportResponse>> GetOperators([FromQuery] ReportQuery query, CancellationToken ct) =>
+        reports.GetOperatorsAsync(query, ct);
 }

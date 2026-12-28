@@ -29,6 +29,10 @@ public class ProductionRecord
 
     public DateTimeOffset RecordedAt { get; set; }
 
+    /// <summary>Girildiği andaki vardiya günü ve numarası; ayar sonradan değişse de aynı kalır.</summary>
+    public DateOnly Day { get; set; }
+    public short Shift { get; set; }
+
     /// <summary>Yanlış giriş silinmez, geri alınır; kayıt geçmişte görünür ama toplamlara katılmaz.</summary>
     public DateTimeOffset? VoidedAt { get; set; }
 

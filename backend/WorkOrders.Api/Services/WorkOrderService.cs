@@ -43,6 +43,16 @@ public class WorkOrderService(AppDbContext db, FactoryClock clock, CurrentUser u
 
         if (query.Status is { } status) orders = orders.Where(w => w.Status == status);
         if (query.Priority is { } priority) orders = orders.Where(w => w.Priority == priority);
+        if (query.CreatedFrom is { } from)
+        {
+            var start = clock.StartOf(from);
+            orders = orders.Where(w => w.CreatedAt >= start);
+        }
+        if (query.CreatedTo is { } to)
+        {
+            var end = clock.StartOf(to.AddDays(1));
+            orders = orders.Where(w => w.CreatedAt < end);
+        }
         if (query.Overdue) orders = orders.Where(IsOverdue(clock.Today));
         if (query.Open) orders = orders.Where(w => w.Status == WorkOrderStatus.Pending || w.Status == WorkOrderStatus.InProgress);
         if (query.AssignedToMe || query.CreatedByMe)
@@ -90,7 +100,7 @@ public class WorkOrderService(AppDbContext db, FactoryClock clock, CurrentUser u
             // Numara oluşturulma sırasıyla arttığı için tarih sıralaması da onu kullanır (hazır index).
             _ => orders.SortBy(w => w.Id, query.Desc)
         };
-        return sorted.ToPagedResultAsync(query, ToResponse(), ct);
+        return sorted.ToPagedResultAsync(query, ToResponse(), ct, orders);
     }
 
     public async Task<WorkOrderResponse> GetAsync(long id, CancellationToken ct) =>
@@ -261,7 +271,7 @@ public class WorkOrderService(AppDbContext db, FactoryClock clock, CurrentUser u
                 throw new ConflictException($"Üretim miktarı hedefi aşıyor. En fazla {remaining} girilebilir.");
 
             created = true;
-            db.ProductionRecords.Add(new ProductionRecord
+            var record = new ProductionRecord
             {
                 WorkOrderId = id,
                 Quantity = quantity,
@@ -271,7 +281,10 @@ public class WorkOrderService(AppDbContext db, FactoryClock clock, CurrentUser u
                 OperatorName = user.Name,
                 RecordedAt = now,
                 RequestId = request.RequestId
-            });
+            };
+            await db.SetShiftAsync(record, ct);
+            db.ProductionRecords.Add(record);
+            await db.AddToSummaryAsync(order, record, 1, ct);
 
             // Fire hedefe sayılmaz: hedef kadar sağlam ürün çıkana dek iş sürer.
             order.ScrapQuantity += request.ScrapQuantity;
@@ -311,6 +324,7 @@ public class WorkOrderService(AppDbContext db, FactoryClock clock, CurrentUser u
             }
 
             record.VoidedAt = now;
+            await db.AddToSummaryAsync(order, record, -1, ct);
             order.ProducedQuantity -= record.Quantity;
             order.ScrapQuantity -= record.ScrapQuantity;
             if (order.Status == WorkOrderStatus.Completed && record.Quantity > 0)

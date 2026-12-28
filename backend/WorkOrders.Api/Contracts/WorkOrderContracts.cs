@@ -21,6 +21,14 @@ public class WorkOrderQuery : PageQuery
     public int? MachineId { get; set; }
     public int? ProductId { get; set; }
 
+    /// <summary>Bu gün ve sonrasında açılan işler.</summary>
+    [DateInRange]
+    public DateOnly? CreatedFrom { get; set; }
+
+    /// <summary>Bu gün ve öncesinde açılan işler.</summary>
+    [DateInRange]
+    public DateOnly? CreatedTo { get; set; }
+
     /// <summary>true ise yalnızca termini geçmiş açık işler.</summary>
     public bool Overdue { get; set; }
 

@@ -1,4 +1,3 @@
-using WorkOrders.Api.Common;
 using WorkOrders.Api.Entities;
 
 namespace WorkOrders.Api.Contracts;
@@ -13,21 +12,7 @@ public record DashboardResponse(
 public record MachineProductionResponse(
     int MachineId, string MachineCode, string MachineName, long TargetQuantity, long ProducedQuantity);
 
-public class ProductionReportQuery
-{
-    /// <summary>İlk gün (dahil). Boşsa son 30 gün.</summary>
-    [DateInRange]
-    public DateOnly? From { get; set; }
-
-    /// <summary>Son gün (dahil). Boşsa bugün.</summary>
-    [DateInRange]
-    public DateOnly? To { get; set; }
-}
-
-/// <summary>Seçilen günlerde sahada yapılan bütün üretim; sonradan iptal edilen işlerinki de dahildir.</summary>
-public record ProductionReportResponse(
-    DateOnly From, DateOnly To, long Quantity, long ScrapQuantity,
-    IReadOnlyList<DailyProductionResponse> Days, IReadOnlyList<ScrapReasonResponse> ScrapReasons);
-
-public record DailyProductionResponse(DateOnly Date, long Quantity, long ScrapQuantity);
-public record ScrapReasonResponse(ScrapReason Reason, long Quantity);
+/// <param name="StoppedAt">Makine duruyorsa ne zamandan beri.</param>
+public record MachineBoardResponse(
+    int Id, string Code, string Name, MachineStatus Status, StopCategory? StopCategory, DateTimeOffset? StoppedAt,
+    long? WorkOrderId, string? ProductName, int? ProducedQuantity, int? TargetQuantity);

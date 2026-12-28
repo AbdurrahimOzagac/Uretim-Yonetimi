@@ -66,6 +66,8 @@ public class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrder>
         // Geciken işler yalnızca açık işler arasında aranır; biten milyonlarca iş index'e girmez.
         builder.HasIndex(w => w.DueDate).HasFilter("status IN ('Pending', 'InProgress')");
 
+        builder.HasIndex(w => w.CreatedAt);
+
         // Listeler filtrelenip en yeniden eskiye sıralanır; index'ler bu sıraya göredir.
         builder.HasIndex(w => new { w.Status, w.Id }).IsDescending(false, true);
         builder.HasIndex(w => new { w.MachineId, w.Id }).IsDescending(false, true);
