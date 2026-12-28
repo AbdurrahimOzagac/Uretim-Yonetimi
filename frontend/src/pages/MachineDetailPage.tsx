@@ -4,10 +4,11 @@ import { Link, useParams } from 'react-router'
 import { api } from '../api/client.ts'
 import type { Machine, MachineStatusChange, MachineStatusSummary, Paged, WorkOrder } from '../api/types.ts'
 import { MachineModal, MachineStatusModal } from '../components/MachineModals.tsx'
-import { Button, Card, DateWarning, Facts, PageHeader, Pagination, QueryView, StatusBadge, Table } from '../components/ui.tsx'
+import { Button, Card, ColumnRange, ColumnSelect, DateWarning, Facts, PageHeader, Pagination, QueryView, StatusBadge, Table } from '../components/ui.tsx'
 import WorkOrderTable from '../components/WorkOrderTable.tsx'
-import { formatDate, formatDuration, stopCategoryLabels } from '../lib/format.ts'
+import { formatDate, formatDuration, machineStatusLabels, stopCategoryLabels, workOrderStatusLabels } from '../lib/format.ts'
 import { usePermissions } from '../lib/session.ts'
+import { useLocalSort } from '../lib/sorting.ts'
 
 export default function MachineDetailPage() {
   const { id = '' } = useParams()
@@ -90,7 +91,9 @@ function Detail({ machine }: { machine: Machine }) {
 
 function Orders({ machineId }: { machineId: number }) {
   const [page, setPage] = useState(1)
-  const params = { machineId, page, pageSize: 10 }
+  const [status, setStatus] = useState('')
+  const { sorting, toggleSort } = useLocalSort({ sort: 'id', desc: true })
+  const params = { machineId, status, page, pageSize: 10, ...sorting }
   const orders = useQuery({
     queryKey: ['work-orders', params],
     queryFn: () => api.get<Paged<WorkOrder>>('/work-orders', params),
@@ -102,7 +105,9 @@ function Orders({ machineId }: { machineId: number }) {
       <QueryView query={orders}>
         {(data) => (
           <Card>
-            <WorkOrderTable orders={data.items} empty="Bu makineye iş emri açılmadı." />
+            <WorkOrderTable orders={data.items} sorting={sorting} onSort={(column) => { toggleSort(column); setPage(1) }}
+              filters={{ status: <ColumnSelect label="Durum filtresi" options={workOrderStatusLabels} value={status} onChange={(value) => { setStatus(value); setPage(1) }} /> }}
+              empty={status ? 'Bu durumda iş emri yok.' : 'Bu makineye iş emri açılmadı.'} />
             <Pagination {...data} onChange={setPage} />
           </Card>
         )}
@@ -113,9 +118,16 @@ function Orders({ machineId }: { machineId: number }) {
 
 function StatusHistory({ machineId }: { machineId: number }) {
   const [page, setPage] = useState(1)
+  const [filters, setFilters] = useState<Record<string, string>>({})
+  const { sorting, toggleSort } = useLocalSort({ sort: 'startedAt', desc: true }, true)
+  const set = (name: string, value: string) => {
+    setFilters({ ...filters, [name]: value })
+    setPage(1)
+  }
+  const params = { ...filters, ...sorting, page, pageSize: 10 }
   const history = useQuery({
-    queryKey: ['machines', String(machineId), 'history', page],
-    queryFn: () => api.get<Paged<MachineStatusChange>>(`/machines/${machineId}/status-changes`, { page, pageSize: 10 }),
+    queryKey: ['machines', String(machineId), 'history', params],
+    queryFn: () => api.get<Paged<MachineStatusChange>>(`/machines/${machineId}/status-changes`, params),
     placeholderData: keepPreviousData,
   })
   return (
@@ -124,7 +136,18 @@ function StatusHistory({ machineId }: { machineId: number }) {
       <QueryView query={history}>
         {(data) => (
           <Card>
-            <Table headers={['Durum', 'Neden', 'Başlangıç', 'Bitiş', 'Süre']}>
+            <Table
+              headers={[
+                { label: 'Durum', filter: <ColumnSelect label="Geçmişte durum filtresi" options={machineStatusLabels} value={filters.status ?? ''} onChange={(value) => set('status', value)} /> },
+                { label: 'Neden', filter: <ColumnSelect label="Neden filtresi" options={stopCategoryLabels} value={filters.category ?? ''} onChange={(value) => set('category', value)} /> },
+                { label: 'Başlangıç', sort: 'startedAt', filter: <ColumnRange label="Başlangıç" kind="date" name="" get={(name) => filters[name] ?? ''} setFilter={set} /> },
+                'Bitiş',
+                { label: 'Süre', sort: 'duration' },
+              ]}
+              sorting={sorting}
+              onSort={(column) => { toggleSort(column); setPage(1) }}
+              empty={data.items.length === 0 && 'Bu filtrelere uyan dönem yok.'}
+            >
               {data.items.map((change) => (
                 <tr key={change.id}>
                   <td><StatusBadge status={change.status} /></td>

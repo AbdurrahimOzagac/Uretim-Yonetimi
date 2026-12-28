@@ -8,32 +8,48 @@ import { api } from '../api/client.ts'
 import type { Paged, WorkOrder } from '../api/types.ts'
 import SearchSelect, { type Option } from '../components/SearchSelect.tsx'
 import {
-  Button, Card, ErrorMessage, FilterCheckbox, FilterSelect, FormActions, Modal, PageHeader, Pagination, QueryView, SearchInput, SelectField,
-  TextAreaField, TextField,
+  Button, Card, ColumnFilters, ColumnInput, ColumnRange, ColumnSelect, ErrorMessage, FilterCheckbox, FormActions, Modal, PageHeader, Pagination,
+  QueryView, SearchInput, SelectField, TextAreaField, TextField,
 } from '../components/ui.tsx'
 import WorkOrderTable from '../components/WorkOrderTable.tsx'
+import { filterValue } from '../lib/columnFilters.ts'
+import { toOptions, useDefinitions } from '../lib/definitions.ts'
 import { dayFromToday, priorityLabels, workOrderStatusLabels } from '../lib/format.ts'
 import { optionalDay, optionalText, quantityField, showServerError } from '../lib/forms.ts'
+import { locationOptions, useLocations } from '../lib/locations.ts'
 import { searchMachines, searchProducts, useMachineFilters, useProductFilters } from '../lib/options.ts'
 import { useCan } from '../lib/session.ts'
 import { useListParams } from '../lib/useListParams.ts'
 
 const sorts = ['id', 'machine', 'product', 'priority', 'dueDate', 'status', 'progress']
 const defaultSort = { sort: 'id', desc: true }
-const dateClass = 'rounded-md border border-slate-300 bg-white px-2 py-1.5'
+const filterNames = [
+  'search', 'status', 'priority', 'overdue', 'unassigned', 'createdFrom', 'createdTo', 'machine', 'type', 'location', 'product', 'category',
+  'operator', 'dueFrom', 'dueTo',
+]
+// Duraklatılan iş kayıtta "bekliyor"dur ama ekranda ayrı görünür; filtrede de ayrı seçilir.
+const statusOptions = { ...workOrderStatusLabels, Paused: 'Duraklatıldı' }
 
 export default function WorkOrdersPage() {
-  const { page, get, setPage, setFilter, sorting, toggleSort } = useListParams(defaultSort, sorts)
+  const { page, get, setPage, setFilter, clearFilters, sorting, toggleSort } = useListParams(defaultSort, sorts)
   const canPlan = useCan('Plan')
   const [creating, setCreating] = useState(false)
-  const search = get('search')
-  const status = get('status') in workOrderStatusLabels ? get('status') : ''
+  const types = useDefinitions('machine-types')
+  const categories = useDefinitions('product-categories')
+  const locations = useLocations()
+  const status = get('status') in statusOptions ? get('status') : ''
   const priority = get('priority') in priorityLabels ? get('priority') : ''
-  const overdue = get('overdue') === 'true'
-  const [createdFrom, createdTo] = [get('createdFrom'), get('createdTo')]
-  const params = {
-    page, search, status, priority, overdue: overdue || undefined, createdFrom: createdFrom || undefined, createdTo: createdTo || undefined, ...sorting,
+  const flag = (name: string) => (get(name) === 'true' ? 'true' : '')
+  const day = (name: string) => filterValue('date', get(name))
+  const [typeId, categoryId] = [filterValue('id', get('type')), filterValue('id', get('category'))]
+  const filters = {
+    search: get('search'), priority, status: status === 'Paused' ? '' : status, paused: status === 'Paused' ? 'true' : '',
+    overdue: flag('overdue'), unassigned: flag('unassigned'), createdFrom: day('createdFrom'), createdTo: day('createdTo'),
+    dueFrom: day('dueFrom'), dueTo: day('dueTo'), machine: get('machine'), typeId, location: get('location'),
+    product: get('product'), categoryId, operator: get('operator'),
   }
+  const filtered = Object.values(filters).some(Boolean)
+  const params = { page, ...filters, ...sorting }
   const orders = useQuery({
     queryKey: ['work-orders', params],
     queryFn: () => api.get<Paged<WorkOrder>>('/work-orders', params),
@@ -46,16 +62,10 @@ export default function WorkOrdersPage() {
         {canPlan && <Button onClick={() => setCreating(true)}>İş emri oluştur</Button>}
       </PageHeader>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SearchInput label="Numara, makine veya ürün ara" value={search} onChange={(value) => setFilter('search', value)} />
-        <FilterSelect label="Durum filtresi" all="Tüm durumlar" options={workOrderStatusLabels} value={status} onChange={(value) => setFilter('status', value)} />
-        <FilterSelect label="Öncelik filtresi" all="Tüm öncelikler" options={priorityLabels} value={priority} onChange={(value) => setFilter('priority', value)} />
-        <FilterCheckbox label="Gecikenler" checked={overdue} onChange={(checked) => setFilter('overdue', checked ? 'true' : '')} />
-        <span className="flex items-center gap-2 text-sm">
-          Açılış
-          <input type="date" aria-label="Açılış tarihi, en erken" className={dateClass} value={createdFrom} onChange={(e) => setFilter('createdFrom', e.target.value)} />
-          –
-          <input type="date" aria-label="Açılış tarihi, en geç" className={dateClass} value={createdTo} onChange={(e) => setFilter('createdTo', e.target.value)} />
-        </span>
+        <SearchInput label="Numara, makine veya ürün ara" value={get('search')} onChange={(value) => setFilter('search', value)} />
+        <FilterCheckbox label="Gecikenler" checked={filters.overdue !== ''} onChange={(checked) => setFilter('overdue', checked ? 'true' : '')} />
+        <FilterCheckbox label="Operatörü atanmamış" checked={filters.unassigned !== ''} onChange={(checked) => setFilter('unassigned', checked ? 'true' : '')} />
+        {filtered && <Button variant="secondary" onClick={() => clearFilters(filterNames)}>Filtreleri temizle</Button>}
       </div>
 
       <QueryView query={orders}>
@@ -65,7 +75,31 @@ export default function WorkOrdersPage() {
               orders={data.items}
               sorting={sorting}
               onSort={toggleSort}
-              empty={search || status || priority || overdue || createdFrom || createdTo ? 'Bu filtrelere uyan iş emri yok.' : 'Henüz iş emri yok.'}
+              filters={{
+                id: <ColumnRange label="Açılış" kind="date" name="created" get={get} setFilter={setFilter} />,
+                machine: (
+                  <ColumnFilters>
+                    <ColumnInput label="Makine filtresi" value={get('machine')} onChange={(value) => setFilter('machine', value)} />
+                    <ColumnSelect label="Makine tipi filtresi" all="Tip" options={toOptions(types.data)} value={typeId} onChange={(value) => setFilter('type', value)} />
+                    <ColumnSelect label="Konum filtresi" all="Konum" options={locationOptions(locations.data)} value={get('location')} onChange={(value) => setFilter('location', value)} />
+                  </ColumnFilters>
+                ),
+                product: (
+                  <ColumnFilters>
+                    <ColumnInput label="Ürün filtresi" value={get('product')} onChange={(value) => setFilter('product', value)} />
+                    <ColumnSelect label="Kategori filtresi" all="Kategori" options={toOptions(categories.data)} value={categoryId} onChange={(value) => setFilter('category', value)} />
+                  </ColumnFilters>
+                ),
+                priority: <ColumnSelect label="Öncelik filtresi" options={priorityLabels} value={priority} onChange={(value) => setFilter('priority', value)} />,
+                dueDate: <ColumnRange label="Termin" kind="date" name="due" get={get} setFilter={setFilter} />,
+                status: (
+                  <ColumnFilters>
+                    <ColumnSelect label="Durum filtresi" options={statusOptions} value={status} onChange={(value) => setFilter('status', value)} />
+                    <ColumnInput label="Operatör filtresi" placeholder="operatör" value={get('operator')} onChange={(value) => setFilter('operator', value)} />
+                  </ColumnFilters>
+                ),
+              }}
+              empty={filtered ? 'Bu filtrelere uyan iş emri yok.' : 'Henüz iş emri yok.'}
             />
             <Pagination {...data} onChange={setPage} />
           </Card>

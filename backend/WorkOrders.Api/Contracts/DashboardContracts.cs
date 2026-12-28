@@ -10,5 +10,5 @@ public record DashboardResponse(
 
 /// <param name="StoppedAt">Makine duruyorsa ne zamandan beri.</param>
 public record MachineBoardResponse(
-    int Id, string Code, string Name, MachineStatus Status, StopCategory? StopCategory, DateTimeOffset? StoppedAt,
+    int Id, string Code, string Name, int? TypeId, string? Location, MachineStatus Status, StopCategory? StopCategory, DateTimeOffset? StoppedAt,
     long? WorkOrderId, string? ProductName, int? ProducedQuantity, int? TargetQuantity);

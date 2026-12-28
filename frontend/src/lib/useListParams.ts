@@ -5,7 +5,10 @@ export type SortState = { sort: string; desc: boolean }
 
 /** defaultSort: adreste sıralama yoksa kullanılan sütun ve yön. sorts: izin verilen sütunlar. */
 export function useListParams(defaultSort: SortState, sorts: string[]) {
-  const [params, setParams] = useSearchParams()
+  const [params, setSearchParams] = useSearchParams()
+  // Art arda iki değişiklikte React Router ikisine de eski adresi verir ve ilki kaybolurdu; en güncel adres okunur.
+  const setParams = (change: (current: URLSearchParams) => URLSearchParams, options?: { replace: boolean }) =>
+    setSearchParams(change(new URLSearchParams(window.location.search)), options)
   const page = Number(params.get('page'))
 
   // Elle bozulmuş adres hata vermesin; tanınmayan sütunda varsayılana dönülür.

@@ -17,5 +17,6 @@ public class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEntry>
 
         builder.HasIndex(a => new { a.UserId, a.Id }).IsDescending(false, true);
         builder.HasIndex(a => new { a.Subject, a.Id }).IsDescending(false, true);
+        builder.HasIndex(a => a.At);
     }
 }

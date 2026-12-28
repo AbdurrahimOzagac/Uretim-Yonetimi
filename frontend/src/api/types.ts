@@ -160,6 +160,8 @@ export type MachineBoardItem = {
   id: number
   code: string
   name: string
+  typeId: number | null
+  location: string | null
   status: MachineStatus
   stopCategory: StopCategory | null
   stoppedAt: string | null
@@ -178,6 +180,7 @@ export type LiveMachine = {
   name: string
   typeId: number | null
   type: string | null
+  location: string | null
   deviceId: string
   status: MachineStatus
   workOrderId: number | null

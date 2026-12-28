@@ -6,11 +6,16 @@ import type { Metrics, OperatorReport, Report, ShiftOption } from '../api/types.
 import { Kpi, OeeCard, OeeChart, ProductionChart, ProductionKpis, ScrapReasons, StopReasons } from '../components/charts.tsx'
 import LinkRow from '../components/LinkRow.tsx'
 import SearchSelect from '../components/SearchSelect.tsx'
-import { Button, Card, ErrorMessage, FilterSelect, PageHeader, QueryView, Segmented, Table } from '../components/ui.tsx'
+import { Button, Card, ErrorMessage, FilterSelect, PageHeader, QueryView, SearchInput, Segmented, Table } from '../components/ui.tsx'
+import { filterValue } from '../lib/columnFilters.ts'
+import { toOptions, useDefinitions } from '../lib/definitions.ts'
 import { dayFromToday, formatDate, formatDay, formatDuration, formatHours, formatNumber, formatPercent, formatRate } from '../lib/format.ts'
+import { locationOptions, useLocations } from '../lib/locations.ts'
 import { searchMachines } from '../lib/options.ts'
 import type { ReportInfo } from '../lib/reportExcel.ts'
 import { useCan } from '../lib/session.ts'
+import { sortRows, useLocalSort } from '../lib/sorting.ts'
+import type { SortState } from '../lib/useListParams.ts'
 
 const presets: Record<string, string> = { '-6': 'Son 7 gün', '-27': 'Son 4 hafta', '-90': 'Son 13 hafta', '-364': 'Son 1 yıl' }
 
@@ -20,7 +25,10 @@ export default function ReportsPage() {
   const tabs = { production: 'Üretim ve fire', oee: 'OEE', stops: 'Duruşlar', ...(canCompare && { operators: 'Operatörler' }) }
   const tab = (search.get('tab') ?? '') in tabs ? search.get('tab')! : 'production'
   const range = { from: search.get('from') ?? dayFromToday(-27), to: search.get('to') ?? dayFromToday() }
-  const params = { ...range, shift: search.get('shift') || undefined, machineId: search.get('machineId') || undefined }
+  const params = {
+    ...range, shift: search.get('shift') || undefined, machineId: search.get('machineId') || undefined,
+    typeId: filterValue('id', search.get('typeId') ?? '') || undefined, location: search.get('location') || undefined,
+  }
   const set = (values: Record<string, string>) =>
     setSearch((current) => {
       for (const [name, value] of Object.entries(values)) {
@@ -49,11 +57,15 @@ export default function ReportsPage() {
     : undefined
   const preset = range.to === dayFromToday() ? (Object.keys(presets).find((offset) => dayFromToday(Number(offset)) === range.from) ?? '') : ''
 
+  const types = useDefinitions('machine-types')
+  const locations = useLocations()
   const shift = shifts.data?.find((s) => String(s.no) === params.shift)
   const info: ReportInfo = [
     ['Dönem', `${formatDay(range.from)} – ${formatDay(range.to)}`],
     ['Vardiya', shift?.name ?? (params.shift ? `${params.shift}. vardiya` : 'Tüm vardiyalar')],
     ['Makine', machine?.label ?? 'Tüm makineler'],
+    ...(params.typeId ? [['Makine tipi', toOptions(types.data).get(params.typeId) ?? `#${params.typeId}`] as [string, string]] : []),
+    ...(params.location ? [['Konum', params.location] as [string, string]] : []),
   ]
   const fileName = `${tab === 'operators' ? 'operator-raporu' : 'uretim-raporu'}_${range.from}_${range.to}`
   // Filtre değişince yenisi gelene kadar eski rapor görünür; o sırada alınan dosyanın başlığı içeriğiyle uyuşmazdı.
@@ -104,6 +116,8 @@ export default function ReportsPage() {
           <FilterSelect label="Vardiya filtresi" all="Tüm vardiyalar" value={params.shift ?? ''} onChange={(value) => set({ shift: value })}
             options={Object.fromEntries(shifts.data.map((shift) => [shift.no, `${shift.name} (${shift.start.slice(0, 5)}–${shift.end.slice(0, 5)})`]))} />
         )}
+        <FilterSelect label="Makine tipi filtresi" all="Tüm tipler" options={toOptions(types.data)} value={params.typeId ?? ''} onChange={(value) => set({ typeId: value })} />
+        <FilterSelect label="Konum filtresi" all="Tüm konumlar" options={locationOptions(locations.data)} value={params.location ?? ''} onChange={(value) => set({ location: value })} />
         <div className="w-64 [&_label]:sr-only [&_p]:hidden">
           <SearchSelect label="Makine filtresi" placeholder="Tüm makineler" source="machines" search={searchMachines} value={machine}
             onChange={(option) => { setMachineLabel(option?.label ?? ''); set({ machineId: option ? String(option.id) : '' }) }} />
@@ -153,7 +167,9 @@ function Production({ data }: { data: Report }) {
           {data.products.map((product) => <OutputRow key={product.id} {...product} name={`${product.stockCode} · ${product.name}`} />)}
         </Table>
       </Card>
-      <MachineTable data={data} title="Makineler" headers={['Sağlam', 'Fire', 'Fire oranı']} order={(m) => -m.quantity}
+      <MachineTable data={data} title="Makineler" columns={[
+        { label: 'Sağlam', value: (m) => m.quantity }, { label: 'Fire', value: (m) => m.scrapQuantity }, { label: 'Fire oranı', value: (m) => rate(m.scrapQuantity, m.quantity) },
+      ]} initial={{ sort: 'Sağlam', desc: true }}
         cells={(m) => [formatNumber(m.quantity), formatNumber(m.scrapQuantity), formatRate(m.scrapQuantity, m.quantity + m.scrapQuantity)]} />
     </>
   )
@@ -188,7 +204,9 @@ function Oee({ data }: { data: Report }) {
           ))}
         </Table>
       </Card>
-      <MachineTable data={data} title="Makineler, en düşük OEE üstte" headers={ratioHeaders} order={(m) => m.oee ?? Infinity} cells={ratios} />
+      <MachineTable data={data} title="Makineler" columns={[
+        { label: 'OEE', value: (m) => m.oee }, { label: 'Kullanılabilirlik', value: (m) => m.availability }, { label: 'Performans', value: (m) => m.performance }, { label: 'Kalite', value: (m) => m.quality },
+      ]} initial={{ sort: 'OEE', desc: false }} cells={ratios} />
     </>
   )
 }
@@ -202,29 +220,38 @@ function Stops({ data }: { data: Report }) {
         <Kpi label="İşi olmadan geçen süre" value={formatHours(data.total.idleSeconds)} note="OEE’ye girmez; planlamayla azaltılabilir" />
       </div>
       <StopReasons rows={data.stops} />
-      <MachineTable data={data} title="Makineler, en çok duran üstte" headers={['Plansız duruş', 'Planlı', 'Çalışma', 'İşi yok']} order={(m) => -m.stopSeconds}
+      <MachineTable data={data} title="Makineler" columns={[
+        { label: 'Plansız duruş', value: (m) => m.stopSeconds }, { label: 'Planlı', value: (m) => m.plannedStopSeconds }, { label: 'Çalışma', value: (m) => m.runSeconds }, { label: 'İşi yok', value: (m) => m.idleSeconds },
+      ]} initial={{ sort: 'Plansız duruş', desc: true }}
         cells={(m) => [m.stopSeconds, m.plannedStopSeconds, m.runSeconds, m.idleSeconds].map((seconds) => (seconds > 0 ? formatHours(seconds) : '—'))} />
     </>
   )
 }
 
-function MachineTable({ data, title, headers, order, cells }: {
+type MetricColumn = { label: string; value: (metrics: Metrics) => number | null }
+
+/** Hiç üretim yoksa oran da yoktur. */
+const rate = (scrap: number, good: number) => (scrap + good > 0 ? scrap / (scrap + good) : null)
+
+function MachineTable({ data, title, columns, initial, cells }: {
   data: Report
   title: string
-  headers: string[]
-  order: (metrics: Metrics) => number
+  columns: MetricColumn[]
+  initial: SortState
   cells: (metrics: Metrics) => string[]
 }) {
   const [all, setAll] = useState(false)
-  const rows = [...data.machines].sort((a, b) => order(a.metrics) - order(b.metrics) || a.code.localeCompare(b.code))
+  const { sorting, toggleSort } = useLocalSort(initial, true)
+  const column = columns.find((c) => c.label === sorting.sort)
+  const rows = sortRows(data.machines, (m) => (column ? column.value(m.metrics) : m.code), sorting.desc)
   return (
     <Card>
       <Heading>{title}</Heading>
-      <Table headers={['Makine', ...headers, 'İşlem']} empty={rows.length === 0 && 'Makine yok.'}>
+      <Table headers={[{ label: 'Makine', sort: 'Makine' }, ...columns.map(({ label }) => ({ label, sort: label })), 'İşlem']} sorting={sorting} onSort={toggleSort} empty={rows.length === 0 && 'Makine yok.'}>
         {(all ? rows : rows.slice(0, 15)).map((machine) => (
           <LinkRow key={machine.id} to={`/machines/${machine.id}`} name={machine.code} action="Detay">
             <td>{machine.code} · {machine.name}</td>
-            {cells(machine.metrics).map((text, index) => <td key={headers[index]} className="tabular-nums">{text}</td>)}
+            {cells(machine.metrics).map((text, index) => <td key={columns[index].label} className="tabular-nums">{text}</td>)}
           </LinkRow>
         ))}
       </Table>
@@ -238,8 +265,22 @@ function MachineTable({ data, title, headers, order, cells }: {
   )
 }
 
+const operatorColumns: { label: string; value: (row: OperatorReport) => string | number | null }[] = [
+  { label: 'Operatör', value: (row) => row.name },
+  { label: 'Vardiya başına standart iş', value: (row) => row.standardHoursPerShift },
+  { label: 'Vardiya', value: (row) => row.shifts },
+  { label: 'Sağlam', value: (row) => row.quantity },
+  { label: 'Fire', value: (row) => row.scrapQuantity },
+  { label: 'Fire oranı', value: (row) => rate(row.scrapQuantity, row.quantity) },
+]
+
 function Operators({ rows }: { rows: OperatorReport[] }) {
   const max = Math.max(...rows.map((row) => row.standardHoursPerShift))
+  const [name, setName] = useState('')
+  const { sorting, toggleSort } = useLocalSort({ sort: 'Vardiya başına standart iş', desc: true }, true)
+  const column = operatorColumns.find((c) => c.label === sorting.sort)!
+  const wanted = name.toLocaleLowerCase('tr')
+  const shown = sortRows(rows.filter((row) => row.name.toLocaleLowerCase('tr').includes(wanted)), column.value, sorting.desc)
   return (
     <Card>
       <Heading>Operatörler</Heading>
@@ -247,8 +288,10 @@ function Operators({ rows }: { rows: OperatorReport[] }) {
         Kolay ve zor ürün adil karşılaştırılsın diye adet değil, üretilen işin standart süresi esas alınır. Aynı anda birkaç makineye bakan
         operatörün vardiya başına standart süresi 8 saati aşabilir.
       </p>
-      <Table headers={['Operatör', 'Vardiya başına standart iş', 'Vardiya', 'Sağlam', 'Fire', 'Fire oranı']} empty={rows.length === 0 && 'Bu tarihlerde kayıt yok.'}>
-        {rows.map((row) => (
+      <div className="px-5 pb-3 print:hidden"><SearchInput label="Operatör ara" value={name} onChange={setName} /></div>
+      <Table headers={operatorColumns.map(({ label }) => ({ label, sort: label }))} sorting={sorting} onSort={toggleSort}
+        empty={shown.length === 0 && (name ? 'Bu ada uyan operatör yok.' : 'Bu tarihlerde kayıt yok.')}>
+        {shown.map((row) => (
           <tr key={row.userId} className="tabular-nums">
             <td>{row.name}</td>
             <td>

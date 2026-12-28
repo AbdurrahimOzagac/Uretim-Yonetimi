@@ -32,7 +32,7 @@ public class ReportService(AppDbContext db, IDbContextFactory<AppDbContext> cont
     private record Window(DateOnly Day, int Shift, DateTime Start, DateTime End);
 
     private const string Filter =
-        "day BETWEEN @from AND @to AND (@shift IS NULL OR shift = @shift) AND (@machine IS NULL OR machine_id = @machine)";
+        "day BETWEEN @from AND @to AND (@shift IS NULL OR shift = @shift) AND (@machines IS NULL OR machine_id = ANY (@machines))";
 
     private const string ProductionSums = """
         sum(quantity)::bigint AS good, sum(scrap_quantity)::bigint AS scrap,
@@ -60,11 +60,14 @@ public class ReportService(AppDbContext db, IDbContextFactory<AppDbContext> cont
         var length = to.DayNumber - from.DayNumber + 1;
         var previousFrom = from.AddDays(-length);
         var now = time.GetUtcNow();
+        var machines = await Machines(query).OrderBy(m => m.Code).Select(m => new { m.Id, m.Code, m.Name, m.CreatedAt }).ToListAsync(ct);
+        // Filtre yoksa liste de yoktur; bütün makineleri tek tek saymak sorguyu boşuna yavaşlatırdı.
+        var machineIds = HasMachineFilter(query) ? machines.Select(m => m.Id).ToArray() : null;
         NpgsqlParameter[] Parameters(DateOnly start) =>
         [
             new("from", start), new("to", to), new("now", now),
             new("shift", NpgsqlDbType.Smallint) { Value = (object?)query.Shift ?? DBNull.Value },
-            new("machine", NpgsqlDbType.Integer) { Value = (object?)query.MachineId ?? DBNull.Value }
+            new("machines", NpgsqlDbType.Array | NpgsqlDbType.Integer) { Value = (object?)machineIds ?? DBNull.Value }
         ];
 
         // Gün kırılımı önceki dönemi de kapsar; karşılaştırma için ayrı sorgu gerekmez.
@@ -90,14 +93,10 @@ public class ReportService(AppDbContext db, IDbContextFactory<AppDbContext> cont
             """, Parameters(previousFrom), ct);
         var scrapTask = db.ScrapDaily.AsNoTracking()
             .Where(s => s.Day >= from && s.Day <= to && (query.Shift == null || s.Shift == query.Shift) &&
-                (query.MachineId == null || s.MachineId == query.MachineId))
+                (machineIds == null || machineIds.Contains(s.MachineId)))
             .GroupBy(s => s.Reason).Select(g => new { Reason = g.Key, Quantity = g.Sum(s => s.Quantity) })
             .ToListAsync(ct);
         await Task.WhenAll(productionTask, timeTask, machineProductionTask, machineTimeTask, liveTask, productTask, windowTask, scrapTask);
-
-        var machines = await db.Machines.AsNoTracking()
-            .Where(m => query.MachineId == null || m.Id == query.MachineId).OrderBy(m => m.Code)
-            .Select(m => new { m.Id, m.Code, m.Name, m.CreatedAt }).ToListAsync(ct);
 
         var (production, live, windows) = (await productionTask, await liveTask, await windowTask);
         var times = (await timeTask).Concat(live.Select(t => new DayTime(t.Day, t.Shift, t.Kind, t.Seconds))).ToList();
@@ -134,9 +133,10 @@ public class ReportService(AppDbContext db, IDbContextFactory<AppDbContext> cont
     public async Task<List<OperatorReportResponse>> GetOperatorsAsync(ReportQuery query, CancellationToken ct)
     {
         var (from, to) = Range(query);
+        var machineIds = HasMachineFilter(query) ? await Machines(query).Select(m => m.Id).ToArrayAsync(ct) : null;
         var rows = await db.ProductionDaily.AsNoTracking()
             .Where(p => p.Day >= from && p.Day <= to && p.UserId != 0 && (query.Shift == null || p.Shift == query.Shift) &&
-                (query.MachineId == null || p.MachineId == query.MachineId))
+                (machineIds == null || machineIds.Contains(p.MachineId)))
             .GroupBy(p => new { p.UserId, p.Day, p.Shift })
             .Select(g => new { g.Key.UserId, Good = g.Sum(p => p.Quantity), Scrap = g.Sum(p => p.ScrapQuantity), Ideal = g.Sum(p => p.IdealSeconds) })
             .Where(g => g.Good + g.Scrap > 0) // hepsi geri alınmışsa çalışılmış sayılmaz
@@ -150,6 +150,18 @@ public class ReportService(AppDbContext db, IDbContextFactory<AppDbContext> cont
                 return new OperatorReportResponse(r.UserId, names.GetValueOrDefault(r.UserId, "—"), r.Good, r.Scrap, hours, r.Shifts, hours / r.Shifts);
             })
             .OrderByDescending(r => r.StandardHoursPerShift).ToList();
+    }
+
+    private static bool HasMachineFilter(ReportQuery query) =>
+        query.MachineId != null || query.TypeId != null || !string.IsNullOrWhiteSpace(query.Location);
+
+    private IQueryable<Machine> Machines(ReportQuery query)
+    {
+        var machines = db.Machines.AsNoTracking();
+        if (query.MachineId is { } id) machines = machines.Where(m => m.Id == id);
+        if (query.TypeId is { } typeId) machines = machines.Where(m => m.TypeId == typeId);
+        if (!string.IsNullOrWhiteSpace(query.Location)) machines = machines.Where(m => m.Location == query.Location);
+        return machines;
     }
 
     private (DateOnly From, DateOnly To) Range(ReportQuery query)

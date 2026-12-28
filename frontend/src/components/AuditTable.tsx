@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { AuditEntry } from '../api/types.ts'
 import {
   auditActionLabels, auditSubjectLabels, formatDate, formatDay, formatNumber, machineStatusLabels, priorityLabels,
@@ -33,9 +34,24 @@ function showValue(field: string, value: unknown): string {
   return labels[field]?.[text] ?? text
 }
 
-export default function AuditTable({ entries, showUser }: { entries: AuditEntry[]; showUser?: boolean }) {
+type Props = {
+  entries: AuditEntry[]
+  showUser?: boolean
+  filters?: { at: ReactNode; user: ReactNode; action: ReactNode; subject: ReactNode }
+}
+
+export default function AuditTable({ entries, showUser, filters }: Props) {
   return (
-    <Table headers={['Zaman', ...(showUser ? ['Kişi'] : []), 'İşlem', 'Kayıt', 'Değişiklik']} empty={entries.length === 0 && 'Kayıt yok.'}>
+    <Table
+      headers={[
+        { label: 'Zaman', filter: filters?.at },
+        ...(showUser ? [{ label: 'Kişi', filter: filters?.user }] : []),
+        { label: 'İşlem', filter: filters?.action },
+        { label: 'Kayıt', filter: filters?.subject },
+        'Değişiklik',
+      ]}
+      empty={entries.length === 0 && 'Kayıt yok.'}
+    >
       {entries.map((entry) => (
         <tr key={entry.id} className="align-top">
           <td className="whitespace-nowrap text-slate-600">{formatDate(entry.at)}</td>

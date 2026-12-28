@@ -6,6 +6,7 @@ import { api } from '../api/client.ts'
 import type { Machine, MachineStatus } from '../api/types.ts'
 import { toOptions, useDefinitions } from '../lib/definitions.ts'
 import { machineStatusLabels, stopCategoryLabels } from '../lib/format.ts'
+import { useLocations } from '../lib/locations.ts'
 import { codeField, nameField, optionalCode, optionalDay, optionalId, optionalText, showServerError } from '../lib/forms.ts'
 import { ErrorMessage, FormActions, Modal, QueryView, SelectField, TextAreaField, TextField } from './ui.tsx'
 
@@ -34,6 +35,7 @@ export function MachineModal(props: MachineModalProps) {
 
 function MachineForm({ machine, types, onClose }: MachineModalProps & { types: Map<string, string> }) {
   const queryClient = useQueryClient()
+  const locations = useLocations()
   const { register, handleSubmit, setError, formState } = useForm({
     resolver: zodResolver(machineSchema),
     defaultValues: {
@@ -68,7 +70,9 @@ function MachineForm({ machine, types, onClose }: MachineModalProps & { types: M
         </div>
         <TextField label="Ad *" placeholder="Hidrolik pres" error={errors.name?.message} {...register('name')} />
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField label="Konum" placeholder="Hat 1" error={errors.location?.message} {...register('location')} />
+          <TextField label="Konum" placeholder="Hat 1" list="locations" error={errors.location?.message} {...register('location')} />
+          {/* Var olan konumlar önerilir; aynı yer iki farklı yazılmasın. */}
+          <datalist id="locations">{locations.data?.map((location) => <option key={location} value={location} />)}</datalist>
           <TextField label="Marka / model" error={errors.model?.message} {...register('model')} />
           <TextField label="Seri no" error={errors.serialNumber?.message} {...register('serialNumber')} />
           <TextField label="Sonraki bakım" type="date" error={errors.nextMaintenanceDate?.message} {...register('nextMaintenanceDate')} />

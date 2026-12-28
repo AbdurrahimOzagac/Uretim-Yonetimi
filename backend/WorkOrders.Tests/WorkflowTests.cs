@@ -164,6 +164,49 @@ public class WorkflowTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Orders_AreFilteredByMachineProductOperatorAndDueDate()
+    {
+        var key = ApiFixture.NewCode("F");
+        var type = await (await api.Admin.PostAsJsonAsync("/api/machine-types", new { name = key })).ReadAsync<DefinitionResponse>();
+        var category = await (await api.Admin.PostAsJsonAsync("/api/product-categories", new { name = key })).ReadAsync<DefinitionResponse>();
+        var machine = await (await api.Admin.PostAsJsonAsync("/api/machines",
+            new { code = key, name = "Çınar", typeId = type.Id, location = key })).ReadAsync<MachineResponse>();
+        var product = await (await api.Admin.PostAsJsonAsync("/api/products",
+            new { stockCode = key, name = "Kızak", categoryId = category.Id, unitProductionSeconds = 2 })).ReadAsync<ProductResponse>();
+        var due = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(400);
+        var order = await (await api.Admin.PostAsJsonAsync("/api/work-orders",
+            new { machineId = machine.Id, productId = product.Id, targetQuantity = 5, dueDate = due })).ReadAsync<WorkOrderResponse>();
+        var other = await CreateOrderAsync(start: false);
+
+        async Task FindsAsync(string filter, bool found = true)
+        {
+            var page = await Lead.GetFromJsonAsync<PagedResult<WorkOrderResponse>>($"/api/work-orders?pageSize=100&{filter}", ApiFixture.Json);
+            Assert.True(found == page!.Items.Any(o => o.Id == order.Id), filter);
+            if (found && filter.Contains(key)) Assert.DoesNotContain(page.Items, o => o.Id == other.Id);
+        }
+
+        string[] mine = [$"machine={key}", $"product={key.ToLowerInvariant()}", $"typeId={type.Id}", $"categoryId={category.Id}", $"location={key}",
+            $"dueFrom={due:yyyy-MM-dd}&dueTo={due:yyyy-MM-dd}", "unassigned=true"];
+        foreach (var filter in mine) await FindsAsync(filter);
+        await FindsAsync(string.Join('&', mine));
+        await FindsAsync($"machine={key}&product=yok-boyle", false);
+        await FindsAsync($"machine={key}&dueFrom={due.AddDays(1):yyyy-MM-dd}", false);
+        await FindsAsync($"machine={key}&dueTo={due.AddDays(-1):yyyy-MM-dd}", false);
+        await FindsAsync("paused=true", false);
+
+        // Atanınca "atanmamış" listesinden çıkar, operatörün adıyla bulunur.
+        var lead = (await Lead.GetFromJsonAsync<MeResponse>("/api/auth/me", ApiFixture.Json))!;
+        await Lead.PutAsJsonAsync($"/api/work-orders/{order.Id}/assignment", new { userId = lead.Id });
+        await FindsAsync("unassigned=true", false);
+        await FindsAsync($"operator={lead.UserName.ToUpperInvariant()}&machine={key}");
+        await FindsAsync($"operator=yok-boyle&machine={key}", false);
+
+        await PostAsync(Operator, order.Id, "start");
+        await PostAsync(Operator, order.Id, "pause");
+        await FindsAsync("paused=true");
+    }
+
+    [Fact]
     public async Task Operators_AreSearchedAndFilteredOnServer()
     {
         var name = $"i{Guid.NewGuid():N}"[..12];

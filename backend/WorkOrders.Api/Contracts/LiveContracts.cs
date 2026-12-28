@@ -9,7 +9,7 @@ public record LiveResponse(bool Receiving, DateTimeOffset Now, List<LiveMachineR
 /// <param name="Status">İnsanların kayda geçirdiği durum; cihazın ölçtüğü State ile çelişebilir.</param>
 /// <param name="Connected">Cihazdan son 30 saniyede haber alındı mı?</param>
 public record LiveMachineResponse(
-    int Id, string Code, string Name, int? TypeId, string? Type, string DeviceId, MachineStatus Status, long? WorkOrderId,
+    int Id, string Code, string Name, int? TypeId, string? Type, string? Location, string DeviceId, MachineStatus Status, long? WorkOrderId,
     bool Connected, bool ClockError, DateTimeOffset? ReceivedAt, DateTimeOffset? At, DeviceState? State, DateTimeOffset? StateSince,
     long? Counter, string? FaultCode, float? Temperature, float? Current);
 

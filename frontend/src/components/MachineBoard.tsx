@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import type { MachineBoardItem } from '../api/types.ts'
 import { formatDuration, formatNumber, percent, stopCategoryLabels } from '../lib/format.ts'
-import { Card } from './ui.tsx'
+import { toOptions, useDefinitions } from '../lib/definitions.ts'
+import { locationOptions, sortLocations } from '../lib/locations.ts'
+import { Card, FilterSelect } from './ui.tsx'
 
 // Önce ilgilenilmesi gerekenler: duranlar en başta, kullanım dışı olanlar en sondadır.
 const states = {
@@ -33,11 +35,16 @@ const describe = (machine: MachineBoardItem) =>
   ].filter(Boolean).join('\n')
 
 /** Bütün makinelerin şu anki hâli. Az makinede ayrıntılı, çok makinede sıkışık kutular kullanılır. */
-export default function MachineBoard({ machines }: { machines: MachineBoardItem[] }) {
+export default function MachineBoard({ machines: every }: { machines: MachineBoardItem[] }) {
+  const [type, setType] = useState('')
+  const [location, setLocation] = useState('')
+  const types = useDefinitions('machine-types')
+  const machines = every.filter((machine) => (!type || String(machine.typeId) === type) && (!location || machine.location === location))
   const [only, setOnly] = useState<State | null>(null)
   const sorted = [...machines].sort((a, b) => order.indexOf(stateOf(a)) - order.indexOf(stateOf(b)))
   const shown = sorted.filter((machine) => !only || stateOf(machine) === only)
-  const detailed = machines.length <= 40
+  // Filtreye göre değil toplam sayıya göre: filtre seçince kutuların biçimi değişmesin.
+  const detailed = every.length <= 40
   const stopped = machines
     .filter((machine) => stateOf(machine) === 'stopped')
     .sort((a, b) => Date.parse(a.stoppedAt ?? '') - Date.parse(b.stoppedAt ?? ''))
@@ -62,7 +69,13 @@ export default function MachineBoard({ machines }: { machines: MachineBoardItem[
             })}
           </div>
         </div>
-        {machines.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Henüz makine yok.</p>}
+        {every.length > 0 && (
+          <div className="mb-4 flex flex-wrap gap-2">
+            <FilterSelect label="Makine tipi filtresi" all="Tüm tipler" options={toOptions(types.data)} value={type} onChange={setType} />
+            <FilterSelect label="Konum filtresi" all="Tüm konumlar" options={locationOptions(sortLocations(every.map((m) => m.location)))} value={location} onChange={setLocation} />
+          </div>
+        )}
+        {machines.length === 0 && <p className="py-10 text-center text-sm text-slate-500">{every.length === 0 ? 'Henüz makine yok.' : 'Bu filtrelere uyan makine yok.'}</p>}
         <ul className={detailed ? 'grid gap-2 sm:grid-cols-2 lg:grid-cols-3' : 'grid max-h-72 grid-cols-[repeat(auto-fill,minmax(3.5rem,1fr))] content-start gap-1 overflow-y-auto p-0.5 text-center'}>
           {shown.map((machine) => (
             <li key={machine.id}>

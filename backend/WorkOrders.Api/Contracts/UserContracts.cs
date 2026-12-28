@@ -58,13 +58,31 @@ public class CreateUserRequest : UpdateUserRequest
     public string? Password { get; set; }
 }
 
+public enum UserSort { UserName, FullName, IsActive, CreatedAt }
+
 public class UserQuery : PageQuery
 {
+    public UserSort Sort { get; set; } = UserSort.UserName;
+    public bool Desc { get; set; }
+
     [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
     public string? Search { get; set; }
 
     public Role? Role { get; set; }
     public bool? IsActive { get; set; }
+
+    // Sütun filtreleri: metinler sütunda geçeni arar.
+    [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
+    public string? FullName { get; set; }
+
+    [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
+    public string? UserName { get; set; }
+
+    [DateInRange]
+    public DateOnly? CreatedFrom { get; set; }
+
+    [DateInRange]
+    public DateOnly? CreatedTo { get; set; }
 }
 
 public class OperatorQuery : PageQuery
@@ -82,7 +100,22 @@ public class OperatorQuery : PageQuery
 public class AuditQuery : PageQuery
 {
     public AuditSubject? Subject { get; set; }
+    public AuditAction? Action { get; set; }
     public int? UserId { get; set; }
+
+    /// <summary>İşlemi yapanın adı.</summary>
+    [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
+    public string? UserName { get; set; }
+
+    /// <summary>Değişen kaydın kodu, numarası veya adı.</summary>
+    [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
+    public string? Label { get; set; }
+
+    [DateInRange]
+    public DateOnly? From { get; set; }
+
+    [DateInRange]
+    public DateOnly? To { get; set; }
 }
 
 public record MeResponse(

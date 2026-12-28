@@ -118,11 +118,11 @@ Tanım: `/api/openapi/v1.json` (giriş gerekir). Sağlık: `/api/health/ready`.
 | `/api/auth/login`, `logout`, `me`, `password`, `activity` | Oturum, yetkiler, şifre ve kendi işlemleri |
 | `/api/work-orders` | Liste, açma, düzenleme; `/{id}/start`, `pause`, `report-fault`, `short-close`, `cancel`, `assignment`, `runs` |
 | `/api/work-orders/{id}/production-records` | Üretim kayıtları ve girişi; `/{recordId}/void` geri alır |
-| `/api/machines` | Liste, ekleme, düzenleme; `/{id}/status`, `status-changes`, `status-summary` |
+| `/api/machines` | Liste, ekleme, düzenleme; `/locations`, `/{id}/status`, `status-changes`, `status-summary` |
 | `/api/products` | Liste, ekleme, düzenleme; `/categories` |
 | `/api/dashboard`, `/api/dashboard/machines` | Anlık sayılar ve canlı makine panosu |
 | `/api/live`, `/api/live/{makine}` | Cihazların son ölçümü; tek makinenin son 24 saati |
-| `/api/reports`, `/operators`, `/shifts` | Üretim, fire, duruş ve OEE; operatörler. `from`, `to` (en fazla 366 gün), `shift`, `machineId` |
+| `/api/reports`, `/operators`, `/shifts` | Üretim, fire, duruş ve OEE; operatörler. `from`, `to` (en fazla 366 gün), `shift`, `machineId`, `typeId`, `location` |
 | `/api/users`, `/api/audit` | Kullanıcılar ve işlem geçmişi |
 
 Listelerde `search`, `page`, `pageSize`, `sort`, `desc` ve filtreler kullanılır. Hatalar `ProblemDetails` biçimindedir: 400 geçersiz veri, 401 giriş yok, 403 yetki yok, 404 kayıt yok, 409 kural çakışması.

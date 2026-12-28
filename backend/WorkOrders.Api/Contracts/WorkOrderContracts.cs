@@ -29,6 +29,36 @@ public class WorkOrderQuery : PageQuery
     [DateInRange]
     public DateOnly? CreatedTo { get; set; }
 
+    // Sütun filtreleri: metinler kod veya adda geçeni arar.
+    [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
+    public string? Machine { get; set; }
+
+    public int? TypeId { get; set; }
+
+    [MaxLength(100, ErrorMessage = "Konum en fazla 100 karakter olabilir.")]
+    public string? Location { get; set; }
+
+    [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
+    public string? Product { get; set; }
+
+    public int? CategoryId { get; set; }
+
+    /// <summary>Atanan operatörün adı veya kullanıcı adı.</summary>
+    [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
+    public string? Operator { get; set; }
+
+    [DateInRange]
+    public DateOnly? DueFrom { get; set; }
+
+    [DateInRange]
+    public DateOnly? DueTo { get; set; }
+
+    /// <summary>true ise yalnızca başlayıp duraklatılmış işler.</summary>
+    public bool Paused { get; set; }
+
+    /// <summary>true ise yalnızca operatörü atanmamış açık işler.</summary>
+    public bool Unassigned { get; set; }
+
     /// <summary>true ise yalnızca termini geçmiş açık işler.</summary>
     public bool Overdue { get; set; }
 

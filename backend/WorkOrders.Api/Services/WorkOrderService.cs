@@ -37,23 +37,19 @@ public class WorkOrderService(AppDbContext db, FactoryClock clock, CurrentUser u
 
     public Task<int> CountOverdueAsync(CancellationToken ct) => db.WorkOrders.CountAsync(IsOverdue(clock.Today), ct);
 
-    public Task<PagedResult<WorkOrderResponse>> ListAsync(WorkOrderQuery query, CancellationToken ct)
+    public async Task<PagedResult<WorkOrderResponse>> ListAsync(WorkOrderQuery query, CancellationToken ct)
     {
         var orders = db.WorkOrders.AsNoTracking();
 
         if (query.Status is { } status) orders = orders.Where(w => w.Status == status);
         if (query.Priority is { } priority) orders = orders.Where(w => w.Priority == priority);
-        if (query.CreatedFrom is { } from)
-        {
-            var start = clock.StartOf(from);
-            orders = orders.Where(w => w.CreatedAt >= start);
-        }
-        if (query.CreatedTo is { } to)
-        {
-            var end = clock.StartOf(to.AddDays(1));
-            orders = orders.Where(w => w.CreatedAt < end);
-        }
+        orders = orders.WhereDay(w => w.CreatedAt, query.CreatedFrom, query.CreatedTo, clock);
+        if (query.DueFrom is { } dueFrom) orders = orders.Where(w => w.DueDate >= dueFrom);
+        if (query.DueTo is { } dueTo) orders = orders.Where(w => w.DueDate <= dueTo);
         if (query.Overdue) orders = orders.Where(IsOverdue(clock.Today));
+        if (query.Paused) orders = orders.Where(w => w.Status == WorkOrderStatus.Pending && w.StartedAt != null);
+        if (query.Unassigned)
+            orders = orders.Where(w => w.AssignedToId == null && (w.Status == WorkOrderStatus.Pending || w.Status == WorkOrderStatus.InProgress));
         if (query.Open) orders = orders.Where(w => w.Status == WorkOrderStatus.Pending || w.Status == WorkOrderStatus.InProgress);
         if (query.AssignedToMe || query.CreatedByMe)
         {
@@ -63,14 +59,13 @@ public class WorkOrderService(AppDbContext db, FactoryClock clock, CurrentUser u
         }
         if (query.MachineId is { } machineId) orders = orders.Where(w => w.MachineId == machineId);
         if (query.ProductId is { } productId) orders = orders.Where(w => w.ProductId == productId);
+        orders = await FilterRelatedAsync(orders, query, ct);
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var pattern = SearchText.Contains(query.Search);
-            var machineIds = db.Machines
-                .Where(m => EF.Functions.Like(m.SearchText, pattern, SearchText.Escape)).Select(m => m.Id);
-            var productIds = db.Products
-                .Where(p => EF.Functions.Like(p.SearchText, pattern, SearchText.Escape)).Select(p => p.Id);
+            var machineIds = db.Machines.Where(m => EF.Functions.Like(m.SearchText, pattern, SearchText.Escape)).Select(m => m.Id);
+            var productIds = db.Products.Where(p => EF.Functions.Like(p.SearchText, pattern, SearchText.Escape)).Select(p => p.Id);
 
             // "123" veya "#123" yazılırsa iş emri numarası olarak da aranır.
             orders = long.TryParse(query.Search.Trim().TrimStart('#'), out var id)
@@ -100,7 +95,49 @@ public class WorkOrderService(AppDbContext db, FactoryClock clock, CurrentUser u
             // Numara oluşturulma sırasıyla arttığı için tarih sıralaması da onu kullanır (hazır index).
             _ => orders.SortBy(w => w.Id, query.Desc)
         };
-        return sorted.ToPagedResultAsync(query, ToResponse(), ct, orders);
+        return await sorted.ToPagedResultAsync(query, ToResponse(), ct, orders);
+    }
+
+    /// <summary>
+    /// Makinenin, ürünün ve operatörün özelliklerine göre filtreler. Numaralar önce küçük tablolardan bulunur:
+    /// veritabanı kaç kayıt seçildiğini bilince doğru index'i kullanır, iç içe sorguda milyonlarca işi tarıyordu.
+    /// </summary>
+    private async Task<IQueryable<WorkOrder>> FilterRelatedAsync(IQueryable<WorkOrder> orders, WorkOrderQuery query, CancellationToken ct)
+    {
+        var byName = !string.IsNullOrWhiteSpace(query.Machine);
+        var byLocation = !string.IsNullOrWhiteSpace(query.Location);
+        if (byName || byLocation || query.TypeId != null)
+        {
+            var machines = db.Machines.AsQueryable();
+            if (byName)
+            {
+                var pattern = SearchText.Contains(query.Machine!);
+                machines = machines.Where(m => EF.Functions.Like(m.SearchText, pattern, SearchText.Escape));
+            }
+            if (byLocation) machines = machines.Where(m => m.Location == query.Location);
+            if (query.TypeId is { } typeId) machines = machines.Where(m => m.TypeId == typeId);
+            var ids = await machines.Select(m => m.Id).ToArrayAsync(ct);
+            orders = orders.Where(w => ids.Contains(w.MachineId));
+        }
+
+        var byProduct = !string.IsNullOrWhiteSpace(query.Product);
+        if (byProduct || query.CategoryId != null)
+        {
+            var products = db.Products.AsQueryable();
+            if (byProduct)
+            {
+                var pattern = SearchText.Contains(query.Product!);
+                products = products.Where(p => EF.Functions.Like(p.SearchText, pattern, SearchText.Escape));
+            }
+            if (query.CategoryId is { } categoryId) products = products.Where(p => p.CategoryId == categoryId);
+            var ids = await products.Select(p => p.Id).ToArrayAsync(ct);
+            orders = orders.Where(w => ids.Contains(w.ProductId));
+        }
+
+        if (string.IsNullOrWhiteSpace(query.Operator)) return orders;
+        var name = SearchText.Contains(query.Operator);
+        var operators = await db.Users.Where(u => EF.Functions.Like(u.SearchText, name, SearchText.Escape)).Select(u => (int?)u.Id).ToArrayAsync(ct);
+        return orders.Where(w => operators.Contains(w.AssignedToId));
     }
 
     public async Task<WorkOrderResponse> GetAsync(long id, CancellationToken ct) =>

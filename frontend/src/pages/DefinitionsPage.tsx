@@ -13,6 +13,7 @@ import { useDefinitions, type DefinitionList } from '../lib/definitions.ts'
 import { formatNumber } from '../lib/format.ts'
 import { showServerError } from '../lib/forms.ts'
 import { useCan } from '../lib/session.ts'
+import { sortRows, useLocalSort } from '../lib/sorting.ts'
 
 type Texts = { title: string; one: string; example: string; usage: string; unit: string; permission: Permission }
 
@@ -34,6 +35,7 @@ export default function DefinitionsPage({ list }: { list: DefinitionList }) {
   const [deleting, setDeleting] = useState<Definition | null>(null)
   const definitions = useDefinitions(list)
   const canEdit = useCan(texts.permission)
+  const { sorting, toggleSort } = useLocalSort({ sort: 'name', desc: false })
 
   return (
     <>
@@ -43,8 +45,9 @@ export default function DefinitionsPage({ list }: { list: DefinitionList }) {
       <QueryView query={definitions}>
         {(data) => (
           <Card>
-            <Table headers={['Ad', texts.usage, ...(canEdit ? ['İşlem'] : [])]} empty={data.length === 0 && 'Henüz kayıt yok.'}>
-              {data.map((definition) => (
+            <Table headers={[{ label: 'Ad', sort: 'name' }, { label: texts.usage, sort: 'usage' }, ...(canEdit ? ['İşlem'] : [])]}
+              sorting={sorting} onSort={toggleSort} empty={data.length === 0 && 'Henüz kayıt yok.'}>
+              {sortRows(data, (d) => (sorting.sort === 'usage' ? d.usageCount : d.name), sorting.desc).map((definition) => (
                 <tr key={definition.id}>
                   <td className="font-medium">
                     <Link to={`/${list}/${definition.id}`} className="text-blue-700 underline underline-offset-2">{definition.name}</Link>

@@ -17,7 +17,7 @@ public class MachineQuery : PageQuery
     public MachineStatus? Status { get; set; }
     public int? TypeId { get; set; }
 
-    // Sütun filtreleri: metinler sütunda geçeni arar, tarih aralıklarında iki uç da dahildir.
+    // Sütun filtreleri: kod ve ad sütunda geçeni arar, konum birebir eşleşir, tarih aralıklarında iki uç da dahildir.
     [MaxLength(200, ErrorMessage = "Arama metni en fazla 200 karakter olabilir.")]
     public string? Code { get; set; }
 
@@ -41,6 +41,25 @@ public class MachineQuery : PageQuery
 
     /// <summary>true ise yalnızca bakım tarihi geçmiş veya yaklaşan makineler.</summary>
     public bool MaintenanceDue { get; set; }
+}
+
+public enum StatusChangeSort { StartedAt, Duration }
+
+public class StatusChangeQuery : PageQuery
+{
+    // Varsayılan: en yeni dönem en üstte.
+    public StatusChangeSort Sort { get; set; } = StatusChangeSort.StartedAt;
+    public bool Desc { get; set; } = true;
+
+    public MachineStatus? Status { get; set; }
+    public StopCategory? Category { get; set; }
+
+    /// <summary>Dönemin başladığı gün.</summary>
+    [DateInRange]
+    public DateOnly? From { get; set; }
+
+    [DateInRange]
+    public DateOnly? To { get; set; }
 }
 
 /// <summary>Ekleme ve güncellemede ortak alanlar. Durum ayrı bir işlemle, nedeniyle birlikte değişir.</summary>

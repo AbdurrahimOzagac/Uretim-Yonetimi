@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using WorkOrders.Api.Common;
 using WorkOrders.Api.Entities;
 
@@ -17,6 +18,10 @@ public class ReportQuery
     public short? Shift { get; set; }
 
     public int? MachineId { get; set; }
+    public int? TypeId { get; set; }
+
+    [MaxLength(100, ErrorMessage = "Konum en fazla 100 karakter olabilir.")]
+    public string? Location { get; set; }
 }
 
 /// <summary>

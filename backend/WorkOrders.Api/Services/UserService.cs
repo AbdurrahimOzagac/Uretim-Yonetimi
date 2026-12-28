@@ -11,7 +11,7 @@ namespace WorkOrders.Api.Services;
 
 public class UserService(
     AppDbContext db, UserManager<User> users, IPasswordHasher<User> hasher, CurrentUser current, AuditLog audit,
-    IConfiguration configuration, ILogger<UserService> logger)
+    IConfiguration configuration, FactoryClock clock, ILogger<UserService> logger)
 {
     private static readonly Lazy<string> DummyHash = new(() => new PasswordHasher<User>().HashPassword(null!, Guid.NewGuid().ToString()));
 
@@ -55,7 +55,17 @@ public class UserService(
     {
         var list = db.Users.AsNoTracking();
         if (query.IsActive is { } active) list = list.Where(u => u.IsActive == active);
-        return Filter(list, query.Role, query.Search).OrderBy(u => u.UserName).ToPagedResultAsync(query, ToResponse(), ct);
+        list = Filter(list, query.Role, query.Search)
+            .WhereContains(u => u.FullName, query.FullName).WhereContains(u => u.UserName, query.UserName)
+            .WhereDay(u => u.CreatedAt, query.CreatedFrom, query.CreatedTo, clock);
+        var sorted = query.Sort switch
+        {
+            UserSort.FullName => list.SortBy(u => EF.Functions.Collate(u.FullName, Sorting.TurkishCollation), query.Desc),
+            UserSort.IsActive => list.SortBy(u => u.IsActive, query.Desc),
+            UserSort.CreatedAt => list.SortBy(u => u.CreatedAt, query.Desc),
+            _ => list.SortBy(u => u.UserName, query.Desc)
+        };
+        return sorted.ThenSortBy(u => u.Id, query.Desc).ToPagedResultAsync(query, ToResponse(), ct);
     }
 
     private IQueryable<User> Filter(IQueryable<User> list, Role? role, string? search)
@@ -181,6 +191,9 @@ public class UserService(
         var entries = db.AuditEntries.AsNoTracking();
         if (query.Subject is { } subject) entries = entries.Where(a => a.Subject == subject);
         if (query.UserId is { } userId) entries = entries.Where(a => a.UserId == userId);
+        if (query.Action is { } action) entries = entries.Where(a => a.Action == action);
+        entries = entries.WhereContains(a => a.UserName, query.UserName).WhereContains(a => a.SubjectLabel, query.Label)
+            .WhereDay(a => a.At, query.From, query.To, clock);
         var page = await entries.OrderByDescending(a => a.Id).ToPagedResultAsync(query, a => a, ct);
         return new PagedResult<AuditEntryResponse>(
             page.Items.Select(a => new AuditEntryResponse(a.Id, a.At, a.UserId, a.UserName, a.Action, a.Subject, a.SubjectId,

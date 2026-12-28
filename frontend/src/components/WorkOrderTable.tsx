@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { WorkOrder } from '../api/types.ts'
 import { formatDate } from '../lib/format.ts'
 import type { SortState } from '../lib/useListParams.ts'
@@ -21,13 +22,15 @@ type Props = {
   /** Verilmezse başlıklar sıralanamaz. */
   sorting?: SortState
   onSort?: (sort: string) => void
+  /** Sütun başlıklarının altındaki filtreler; anahtar, sütunun sıralama adıdır. */
+  filters?: Record<string, ReactNode>
 }
 
-export default function WorkOrderTable({ orders, empty, sorting, onSort }: Props) {
+export default function WorkOrderTable({ orders, empty, sorting, onSort, filters }: Props) {
   const canProduce = useCan('Produce')
   return (
     <Table
-      headers={[...(onSort ? columns : columns.map((column) => column.label)), 'İşlem']}
+      headers={[...(onSort ? columns.map((column) => ({ ...column, filter: filters?.[column.sort] })) : columns.map((column) => column.label)), 'İşlem']}
       sorting={sorting}
       onSort={onSort}
       empty={orders.length === 0 && empty}

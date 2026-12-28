@@ -21,16 +21,7 @@ public class ProductService(AppDbContext db, FactoryClock clock, AuditLog audit)
         products = products.WhereContains(p => p.StockCode, query.StockCode).WhereContains(p => p.Name, query.Name);
         if (query.SecondsFrom is { } secondsFrom) products = products.Where(p => p.UnitProductionSeconds >= secondsFrom);
         if (query.SecondsTo is { } secondsTo) products = products.Where(p => p.UnitProductionSeconds <= secondsTo);
-        if (query.CreatedFrom is { } createdFrom)
-        {
-            var start = clock.StartOf(createdFrom);
-            products = products.Where(p => p.CreatedAt >= start);
-        }
-        if (query.CreatedTo is { } createdTo)
-        {
-            var end = clock.StartOf(createdTo.AddDays(1));
-            products = products.Where(p => p.CreatedAt < end);
-        }
+        products = products.WhereDay(p => p.CreatedAt, query.CreatedFrom, query.CreatedTo, clock);
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {

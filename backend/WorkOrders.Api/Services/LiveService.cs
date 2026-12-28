@@ -44,7 +44,7 @@ public class LiveService(AppDbContext db, TimeProvider time, DeviceConnection co
     private async Task<List<LiveMachineResponse>> MachinesAsync(IQueryable<Machine> source, DateTimeOffset now, CancellationToken ct)
     {
         var machines = await source.AsNoTracking().Where(m => m.DeviceId != null).OrderBy(m => m.Code)
-            .Select(m => new { m.Id, m.Code, m.Name, m.TypeId, Type = m.Type!.Name, DeviceId = m.DeviceId!, m.Status }).ToListAsync(ct);
+            .Select(m => new { m.Id, m.Code, m.Name, m.TypeId, Type = m.Type!.Name, m.Location, DeviceId = m.DeviceId!, m.Status }).ToListAsync(ct);
         var ids = machines.Select(m => m.Id).ToList();
         var live = await db.MachineLive.AsNoTracking().Where(l => ids.Contains(l.MachineId)).ToDictionaryAsync(l => l.MachineId, ct);
         var orders = await db.WorkOrders.Where(w => w.Status == WorkOrderStatus.InProgress && ids.Contains(w.MachineId))
@@ -52,7 +52,7 @@ public class LiveService(AppDbContext db, TimeProvider time, DeviceConnection co
         return machines.Select(m =>
         {
             var l = live.GetValueOrDefault(m.Id);
-            return new LiveMachineResponse(m.Id, m.Code, m.Name, m.TypeId, m.Type, m.DeviceId, m.Status, orders.GetValueOrDefault(m.Id),
+            return new LiveMachineResponse(m.Id, m.Code, m.Name, m.TypeId, m.Type, m.Location, m.DeviceId, m.Status, orders.GetValueOrDefault(m.Id),
                 l is not null && l.ReceivedAt >= now - Silence, l?.ClockError ?? false, l?.ReceivedAt, l?.At, l?.State, l?.StateSince,
                 l?.Counter, l?.FaultCode, l?.Temperature, l?.Current);
         }).ToList();

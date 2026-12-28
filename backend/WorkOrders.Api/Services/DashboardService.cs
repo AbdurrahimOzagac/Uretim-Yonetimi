@@ -48,12 +48,12 @@ public class DashboardService(AppDbContext db, WorkOrderService orders, FactoryC
             .Where(c => c.EndedAt == null && c.Category != null)
             .ToDictionaryAsync(c => c.MachineId, ct);
         var machines = await db.Machines.AsNoTracking().OrderBy(m => m.Code)
-            .Select(m => new { m.Id, m.Code, m.Name, m.Status }).ToListAsync(ct);
+            .Select(m => new { m.Id, m.Code, m.Name, m.TypeId, m.Location, m.Status }).ToListAsync(ct);
         return machines.Select(m =>
         {
             var order = running.GetValueOrDefault(m.Id);
             var stop = stops.GetValueOrDefault(m.Id);
-            return new MachineBoardResponse(m.Id, m.Code, m.Name, m.Status, stop?.Category, stop?.StartedAt,
+            return new MachineBoardResponse(m.Id, m.Code, m.Name, m.TypeId, m.Location, m.Status, stop?.Category, stop?.StartedAt,
                 order?.Id, order?.Product, order?.ProducedQuantity, order?.TargetQuantity);
         }).ToList();
     }

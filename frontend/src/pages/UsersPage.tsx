@@ -6,14 +6,17 @@ import { z } from 'zod'
 import { api } from '../api/client.ts'
 import type { Paged, Role, User } from '../api/types.ts'
 import {
-  Button, Card, ErrorMessage, FilterSelect, FormActions, Modal, PageHeader, Pagination, QueryView, SearchInput, Table, TextField,
+  Button, Card, ColumnInput, ColumnRange, ColumnSelect, ErrorMessage, FormActions, Modal, PageHeader, Pagination, QueryView, SearchInput, Table, TextField,
 } from '../components/ui.tsx'
+import { filterValue } from '../lib/columnFilters.ts'
 import { formatDate, roleLabels } from '../lib/format.ts'
 import { passwordField, showServerError } from '../lib/forms.ts'
 import { useMe } from '../lib/session.ts'
 import { useListParams } from '../lib/useListParams.ts'
 
-const activity = { true: 'Açık hesaplar', false: 'Kapalı hesaplar' }
+const activity = { true: 'Açık', false: 'Kapalı' }
+const sorts = ['fullName', 'userName', 'isActive', 'createdAt']
+const filterNames = ['search', 'fullName', 'userName', 'role', 'isActive', 'createdFrom', 'createdTo']
 
 const roleHints: Record<Role, string> = {
   Operator: 'İş başlatır, üretim ve arıza girer',
@@ -25,13 +28,18 @@ const roleHints: Record<Role, string> = {
 }
 
 export default function UsersPage() {
-  const { page, get, setPage, setFilter } = useListParams({ sort: '', desc: false }, [])
+  const { page, get, setPage, setFilter, clearFilters, sorting, toggleSort } = useListParams({ sort: 'fullName', desc: false }, sorts)
   const [modal, setModal] = useState<{ kind: 'edit' | 'password'; user: User } | { kind: 'new' } | null>(null)
   const { data: me } = useMe()
   const search = get('search')
   const role = get('role') in roleLabels ? get('role') : ''
   const isActive = get('isActive') in activity ? get('isActive') : ''
-  const params = { page, search, role, isActive }
+  const filters = {
+    search, role, isActive, fullName: get('fullName'), userName: get('userName'),
+    createdFrom: filterValue('date', get('createdFrom')), createdTo: filterValue('date', get('createdTo')),
+  }
+  const filtered = Object.values(filters).some(Boolean)
+  const params = { page, ...filters, ...sorting }
   const users = useQuery({
     queryKey: ['users', params],
     queryFn: () => api.get<Paged<User>>('/users', params),
@@ -45,13 +53,24 @@ export default function UsersPage() {
       </PageHeader>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <SearchInput label="Ad veya kullanıcı adı ara" value={search} onChange={(value) => setFilter('search', value)} />
-        <FilterSelect label="Rol filtresi" all="Tüm roller" options={roleLabels} value={role} onChange={(value) => setFilter('role', value)} />
-        <FilterSelect label="Hesap filtresi" all="Tüm hesaplar" options={activity} value={isActive} onChange={(value) => setFilter('isActive', value)} />
+        {filtered && <Button variant="secondary" onClick={() => clearFilters(filterNames)}>Filtreleri temizle</Button>}
       </div>
       <QueryView query={users}>
         {(data) => (
           <Card>
-            <Table headers={['Ad soyad', 'Kullanıcı adı', 'Roller', 'Hesap', 'Açılış', 'İşlem']} empty={data.items.length === 0 && 'Bu filtrelere uyan kullanıcı yok.'}>
+            <Table
+              headers={[
+                { label: 'Ad soyad', sort: 'fullName', filter: <ColumnInput label="Ad soyad filtresi" value={filters.fullName} onChange={(value) => setFilter('fullName', value)} /> },
+                { label: 'Kullanıcı adı', sort: 'userName', filter: <ColumnInput label="Kullanıcı adı filtresi" value={filters.userName} onChange={(value) => setFilter('userName', value)} /> },
+                { label: 'Roller', filter: <ColumnSelect label="Rol filtresi" options={roleLabels} value={role} onChange={(value) => setFilter('role', value)} /> },
+                { label: 'Hesap', sort: 'isActive', filter: <ColumnSelect label="Hesap filtresi" options={activity} value={isActive} onChange={(value) => setFilter('isActive', value)} /> },
+                { label: 'Açılış', sort: 'createdAt', filter: <ColumnRange label="Açılış" kind="date" name="created" get={get} setFilter={setFilter} /> },
+                'İşlem',
+              ]}
+              sorting={sorting}
+              onSort={toggleSort}
+              empty={data.items.length === 0 && 'Bu filtrelere uyan kullanıcı yok.'}
+            >
               {data.items.map((user) => (
                 <tr key={user.id}>
                   <td className="font-medium">{user.fullName}</td>

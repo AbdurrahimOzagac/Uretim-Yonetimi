@@ -37,20 +37,11 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
         if (query.Status is { } status) machines = machines.Where(m => m.Status == status);
         if (query.TypeId is { } typeId) machines = machines.Where(m => m.TypeId == typeId);
         if (query.MaintenanceDue) machines = machines.Where(IsMaintenanceDue(clock.Today));
-        machines = machines.WhereContains(m => m.Code, query.Code).WhereContains(m => m.Name, query.Name)
-            .WhereContains(m => m.Location, query.Location);
+        machines = machines.WhereContains(m => m.Code, query.Code).WhereContains(m => m.Name, query.Name);
+        if (!string.IsNullOrWhiteSpace(query.Location)) machines = machines.Where(m => m.Location == query.Location);
         if (query.MaintenanceFrom is { } maintenanceFrom) machines = machines.Where(m => m.NextMaintenanceDate >= maintenanceFrom);
         if (query.MaintenanceTo is { } maintenanceTo) machines = machines.Where(m => m.NextMaintenanceDate <= maintenanceTo);
-        if (query.CreatedFrom is { } createdFrom)
-        {
-            var start = clock.StartOf(createdFrom);
-            machines = machines.Where(m => m.CreatedAt >= start);
-        }
-        if (query.CreatedTo is { } createdTo)
-        {
-            var end = clock.StartOf(createdTo.AddDays(1));
-            machines = machines.Where(m => m.CreatedAt < end);
-        }
+        machines = machines.WhereDay(m => m.CreatedAt, query.CreatedFrom, query.CreatedTo, clock);
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
@@ -74,6 +65,10 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
         };
         return sorted.ThenSortBy(m => m.Id, query.Desc).ToPagedResultAsync(query, ToResponse(), ct);
     }
+
+    /// <summary>Makinelerde kullanılan konumlar; filtre ve formdaki öneriler için.</summary>
+    public Task<List<string>> ListLocationsAsync(CancellationToken ct) =>
+        db.Machines.Where(m => m.Location != null).Select(m => m.Location!).Distinct().ToListAsync(ct);
 
     public async Task<MachineResponse> GetAsync(int id, CancellationToken ct) =>
         await db.Machines.Where(m => m.Id == id).Select(ToResponse()).SingleOrDefaultAsync(ct)
@@ -189,13 +184,20 @@ public class MachineService(AppDbContext db, FactoryClock clock, AuditLog audit)
     private void Audit(AuditAction action, Machine machine, params (string, object?, object?)[] fields) =>
         audit.Add(action, AuditSubject.Machine, machine.Id, machine.Code, fields);
 
-    public async Task<PagedResult<MachineStatusChangeResponse>> ListStatusChangesAsync(int id, PageQuery query, CancellationToken ct)
+    public async Task<PagedResult<MachineStatusChangeResponse>> ListStatusChangesAsync(int id, StatusChangeQuery query, CancellationToken ct)
     {
         await EnsureExistsAsync(id, ct);
-        return await db.MachineStatusChanges
-            .Where(c => c.MachineId == id)
-            .OrderByDescending(c => c.Id)
-            .ToPagedResultAsync(query,
+        var now = DateTimeOffset.UtcNow;
+        var changes = db.MachineStatusChanges.AsNoTracking().Where(c => c.MachineId == id)
+            .WhereDay(c => c.StartedAt, query.From, query.To, clock);
+        if (query.Status is { } status) changes = changes.Where(c => c.Status == status);
+        if (query.Category is { } category) changes = changes.Where(c => c.Category == category);
+
+        // Dönemler art arda açıldığı için numara sırası başlangıç sırasıdır.
+        var sorted = query.Sort == StatusChangeSort.Duration
+            ? changes.SortBy(c => (c.EndedAt ?? now) - c.StartedAt, query.Desc).ThenSortBy(c => c.Id, query.Desc)
+            : changes.SortBy(c => c.Id, query.Desc);
+        return await sorted.ToPagedResultAsync(query,
                 c => new MachineStatusChangeResponse(c.Id, c.Status, c.Category, c.Reason, c.StartedAt, c.EndedAt), ct);
     }
 

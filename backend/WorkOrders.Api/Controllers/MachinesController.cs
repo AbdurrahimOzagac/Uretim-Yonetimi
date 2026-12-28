@@ -16,6 +16,10 @@ public class MachinesController(MachineService machines) : ControllerBase
     public Task<PagedResult<MachineResponse>> List([FromQuery] MachineQuery query, CancellationToken ct) =>
         machines.ListAsync(query, ct);
 
+    /// <summary>Makinelerde kullanılan konumlar.</summary>
+    [HttpGet("locations")]
+    public Task<List<string>> ListLocations(CancellationToken ct) => machines.ListLocationsAsync(ct);
+
     [HttpGet("{id:int}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -51,7 +55,7 @@ public class MachinesController(MachineService machines) : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public Task<PagedResult<MachineStatusChangeResponse>> ListStatusChanges(
-        int id, [FromQuery] PageQuery query, CancellationToken ct) => machines.ListStatusChangesAsync(id, query, ct);
+        int id, [FromQuery] StatusChangeQuery query, CancellationToken ct) => machines.ListStatusChangesAsync(id, query, ct);
 
     [HttpGet("{id:int}/status-summary")]
     [ProducesResponseType(StatusCodes.Status200OK)]

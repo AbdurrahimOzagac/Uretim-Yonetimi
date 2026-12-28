@@ -89,7 +89,8 @@ public class MachineTests(ApiFixture api)
     [InlineData("name=50%25", "2")]
     [InlineData("name=5_%25", "")]
     [InlineData("name=%20%20", "12")]
-    [InlineData("location=HAT", "1")]
+    [InlineData("location=Hat 1", "1")]
+    [InlineData("location=Hat", "")]
     [InlineData("name=pres&location=hat 2", "")]
     [InlineData("maintenanceFrom=2030-01-10&maintenanceTo=2030-01-10", "1")]
     [InlineData("maintenanceFrom=2030-01-11", "")]
@@ -246,6 +247,43 @@ public class MachineTests(ApiFixture api)
         var history = (await _client.GetFromJsonAsync<PagedResult<MachineStatusChangeResponse>>(url + "/status-changes", ApiFixture.Json))!.Items;
         Assert.Equal([StopCategory.Material, StopCategory.Breakdown, null], history.Select(h => h.Category));
         Assert.Equal(history[0].StartedAt, history[1].EndedAt);
+    }
+
+    [Theory]
+    [InlineData("", "cba")]
+    [InlineData("desc=false", "abc")]
+    [InlineData("sort=Duration", "abc")]
+    [InlineData("sort=Duration&desc=false", "cba")]
+    [InlineData("status=Maintenance", "ca")]
+    [InlineData("category=Material", "c")]
+    [InlineData("from=2024-01-02&to=2024-01-02", "b")]
+    [InlineData("from=2024-01-03", "c")]
+    [InlineData("to=2023-12-31", "")]
+    public async Task StatusHistory_IsFilteredAndSorted(string query, string expected)
+    {
+        var machine = await CreateAsync();
+        // İstanbul saatiyle gün başları: a 1 Ocak'ta (24 sa), b 2 Ocak'ta (12 sa), c 3 Ocak'ta (1 sa) başlar.
+        static DateTimeOffset At(string local) => DateTimeOffset.Parse(local + "+03:00").ToUniversalTime();
+        await api.WithDbAsync(async db =>
+        {
+            await db.MachineStatusChanges.Where(c => c.MachineId == machine.Id).ExecuteDeleteAsync();
+            db.MachineStatusChanges.AddRange(
+                new MachineStatusChange { MachineId = machine.Id, Status = MachineStatus.Maintenance, Category = StopCategory.Breakdown, Reason = "a", StartedAt = At("2024-01-01 00:00"), EndedAt = At("2024-01-02 00:00") },
+                new MachineStatusChange { MachineId = machine.Id, Status = MachineStatus.Active, Reason = "b", StartedAt = At("2024-01-02 00:00"), EndedAt = At("2024-01-02 12:00") },
+                new MachineStatusChange { MachineId = machine.Id, Status = MachineStatus.Maintenance, Category = StopCategory.Material, Reason = "c", StartedAt = At("2024-01-03 00:00"), EndedAt = At("2024-01-03 01:00") });
+            return await db.SaveChangesAsync();
+        });
+        var page = await _client.GetFromJsonAsync<PagedResult<MachineStatusChangeResponse>>($"/api/machines/{machine.Id}/status-changes?{query}", ApiFixture.Json);
+        Assert.Equal(expected, string.Concat(page!.Items.Select(c => c.Reason)));
+    }
+
+    [Fact]
+    public async Task Locations_AreListedOnce()
+    {
+        var location = ApiFixture.NewCode("Hat");
+        for (var i = 0; i < 2; i++)
+            await _client.PostAsJsonAsync("/api/machines", new { code = ApiFixture.NewCode(), name = "Pres", location });
+        Assert.Single((await _client.GetFromJsonAsync<List<string>>("/api/machines/locations"))!, l => l == location);
     }
 
     [Fact]

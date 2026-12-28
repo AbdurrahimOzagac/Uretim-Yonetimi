@@ -12,6 +12,7 @@ import {
 import { filterValue } from '../lib/columnFilters.ts'
 import { toOptions, useDefinitions } from '../lib/definitions.ts'
 import { formatDate, formatDayOf, machineStatusLabels } from '../lib/format.ts'
+import { locationOptions, useLocations } from '../lib/locations.ts'
 import { usePermissions } from '../lib/session.ts'
 import { useListParams } from '../lib/useListParams.ts'
 
@@ -26,6 +27,7 @@ export default function MachineList({ typeId }: { typeId?: number }) {
   const { page, get, setPage, setFilter, clearFilters, sorting, toggleSort } = useListParams(defaultSort, sorts)
   const [changing, setChanging] = useState<Machine | null>(null)
   const types = useDefinitions('machine-types')
+  const locations = useLocations()
   const [search, code, name, location] = [get('search'), get('code'), get('name'), get('location')]
   const status = get('status') in machineStatusLabels ? get('status') : ''
   const chosenType = filterValue('id', get('type'))
@@ -62,7 +64,7 @@ export default function MachineList({ typeId }: { typeId?: number }) {
     }] : []),
     {
       label: 'Konum', sort: 'location',
-      filter: <ColumnInput label="Konum filtresi" value={location} onChange={(value) => setFilter('location', value)} />,
+      filter: <ColumnSelect label="Konum filtresi" options={locationOptions(locations.data)} value={location} onChange={(value) => setFilter('location', value)} />,
     },
     {
       label: 'Sonraki bakım', sort: 'nextMaintenanceDate',

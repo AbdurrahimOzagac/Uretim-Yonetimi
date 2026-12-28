@@ -7,10 +7,27 @@ import { Card, FilterSelect, PageHeader, QueryView, SearchInput } from '../compo
 import { toOptions, useDefinitions } from '../lib/definitions.ts'
 import { formatDecimal, formatDuration, formatNumber } from '../lib/format.ts'
 import { conflictOf, liveInterval, liveOrder, liveViews, secondsSince, viewOf, type LiveView } from '../lib/live.ts'
+import { locationOptions, sortLocations } from '../lib/locations.ts'
 import { usePermissions } from '../lib/session.ts'
+import { sortRows } from '../lib/sorting.ts'
 import { useListParams } from '../lib/useListParams.ts'
 
 const firstShown = 60
+
+// Seçilmezse önce sorunlular gelir.
+const orders = { code: 'Koda göre', hot: 'En sıcak üstte', current: 'En yüksek akım üstte', longest: 'Durumu en uzun süren üstte' }
+
+/** Bağlantısı kopan makinenin son değerleri eskidir; ölçüme göre sıralamada sona kalır. */
+function inOrder(machines: LiveMachine[], order: string) {
+  const known = (value: (m: LiveMachine) => number | null) => (m: LiveMachine) => (viewOf(m) === 'offline' ? null : value(m))
+  switch (order) {
+    case 'code': return sortRows(machines, (m) => m.code, false)
+    case 'hot': return sortRows(machines, known((m) => m.temperature), true)
+    case 'current': return sortRows(machines, known((m) => m.current), true)
+    case 'longest': return sortRows(machines, known((m) => (m.stateSince ? Date.parse(m.stateSince) : null)), false)
+    default: return sortRows(machines, (m) => liveOrder.indexOf(viewOf(m)), false)
+  }
+}
 
 export default function LivePage() {
   const live = useQuery({ queryKey: ['live'], queryFn: () => api.get<Live>('/live'), refetchInterval: liveInterval })
@@ -39,9 +56,9 @@ function Board({ live, stale }: { live: Live; stale: boolean }) {
   const search = get('search').toLocaleLowerCase('tr')
   const view = (get('state') in liveViews ? get('state') : '') as LiveView | ''
   const inScope = live.machines.filter((machine) =>
-    (!get('type') || String(machine.typeId) === get('type')) && `${machine.code} ${machine.name}`.toLocaleLowerCase('tr').includes(search))
-  const shown = inScope.filter((machine) => !view || viewOf(machine) === view)
-    .sort((a, b) => liveOrder.indexOf(viewOf(a)) - liveOrder.indexOf(viewOf(b)))
+    (!get('type') || String(machine.typeId) === get('type')) && (!get('location') || machine.location === get('location')) && `${machine.code} ${machine.name}`.toLocaleLowerCase('tr').includes(search))
+  const order = get('order') in orders ? get('order') : ''
+  const shown = inOrder(inScope.filter((machine) => !view || viewOf(machine) === view), order)
 
   return (
     <>
@@ -70,6 +87,8 @@ function Board({ live, stale }: { live: Live; stale: boolean }) {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <SearchInput label="Kod veya ad ara" value={get('search')} onChange={(value) => setFilter('search', value)} />
         <FilterSelect label="Tip filtresi" all="Tüm tipler" options={toOptions(types.data)} value={get('type')} onChange={(value) => setFilter('type', value)} />
+        <FilterSelect label="Konum filtresi" all="Tüm konumlar" options={locationOptions(sortLocations(live.machines.map((m) => m.location)))} value={get('location')} onChange={(value) => setFilter('location', value)} />
+        <FilterSelect label="Sıralama" all="Önce sorunlular" options={orders} value={order} onChange={(value) => setFilter('order', value)} />
       </div>
       {shown.length === 0 && <Card className="p-10 text-center text-sm text-slate-500">Bu filtrelere uyan makine yok.</Card>}
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

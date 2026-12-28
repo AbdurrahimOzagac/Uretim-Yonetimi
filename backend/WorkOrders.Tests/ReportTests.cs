@@ -88,6 +88,32 @@ public class ReportTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Report_CanBeLimitedToMachineTypeAndLocation()
+    {
+        var location = ApiFixture.NewCode("Hat");
+        var type = await (await api.Admin.PostAsJsonAsync("/api/machine-types", new { name = location })).ReadAsync<DefinitionResponse>();
+        var ids = new List<int>();
+        foreach (var quantity in new[] { 10, 20, 40 })
+            ids.Add(await SeedAsync((db, order) => db.ProductionRecords.Add(Record(order, "2019-03-05 09:00", quantity, 1, ScrapReason.Setup))));
+        // İlk ikisi aynı tipte, son ikisi aynı konumda.
+        await api.WithDbAsync(db => db.Machines.Where(m => m.Id == ids[0] || m.Id == ids[1]).ExecuteUpdateAsync(m => m.SetProperty(x => x.TypeId, type.Id)));
+        await api.WithDbAsync(db => db.Machines.Where(m => m.Id == ids[1] || m.Id == ids[2]).ExecuteUpdateAsync(m => m.SetProperty(x => x.Location, location)));
+
+        async Task CheckAsync(string filter, long quantity, int machines)
+        {
+            var report = (await ReportAsync("from=2019-03-05&to=2019-03-05&" + filter))!;
+            Assert.Equal((quantity, (long)machines, machines, quantity), (report.Total.Quantity, report.Total.ScrapQuantity, report.Machines.Count, report.Products.Sum(p => p.Quantity)));
+            Assert.Equal(machines, report.ScrapReasons.Sum(r => r.Quantity));
+        }
+        await CheckAsync($"typeId={type.Id}", 30, 2);
+        await CheckAsync($"location={location}", 60, 2);
+        await CheckAsync($"typeId={type.Id}&location={location}", 20, 1);
+        await CheckAsync($"location={location}&machineId={ids[0]}", 0, 0);
+        Assert.Empty((await api.As(Role.Management).GetFromJsonAsync<List<OperatorReportResponse>>(
+            $"/api/reports/operators?from=2019-03-05&to=2019-03-05&location=yok-boyle", ApiFixture.Json))!);
+    }
+
+    [Fact]
     public async Task Oee_CountsOnlyShiftHoursAndUnplannedStops()
     {
         var machineId = await SeedAsync((db, order) =>

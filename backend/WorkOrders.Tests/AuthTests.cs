@@ -23,11 +23,35 @@ public class AuthTests(ApiFixture api)
         (await api.Admin.GetFromJsonAsync<PagedResult<UserResponse>>($"/api/users?search={userName}", ApiFixture.Json))!
             .Items.Single(u => u.UserName == userName);
 
+    [Fact]
+    public async Task Users_AreFilteredAndSorted()
+    {
+        var name = NewUserName();
+        await api.CreateUserAsync($"{name}-a", Role.Operator);
+        await api.CreateUserAsync($"{name}-b", Role.Planner);
+        async Task<string> FindAsync(string filter) => string.Concat(
+            (await api.Admin.GetFromJsonAsync<PagedResult<UserResponse>>($"/api/users?search={name}&{filter}", ApiFixture.Json))!.Items.Select(u => u.UserName[^1]));
+        Assert.Equal("ab", await FindAsync(""));
+        Assert.Equal("ba", await FindAsync("sort=FullName&desc=true"));
+        Assert.Equal("ab", await FindAsync("sort=CreatedAt&createdFrom=2020-01-01"));
+        Assert.Equal("", await FindAsync("createdTo=2020-01-01"));
+        Assert.Equal("b", await FindAsync("userName=-B"));
+        Assert.Equal("a", await FindAsync($"fullName={name}-a"));
+
+        async Task<int> AuditAsync(string filter) =>
+            (await api.Admin.GetFromJsonAsync<PagedResult<AuditEntryResponse>>($"/api/audit?label={name}-a&{filter}", ApiFixture.Json))!.TotalCount;
+        Assert.Equal(1, await AuditAsync("action=Created&userName=YÖNETİCİ&from=2020-01-01"));
+        Assert.Equal(1, await AuditAsync("action=PasswordChanged"));
+        Assert.Equal(0, await AuditAsync("action=Created&userName=yok-boyle"));
+        Assert.Equal(0, await AuditAsync("to=2020-01-01"));
+    }
+
     // Beklenen tablo koddan değil plandan yazılmıştır; Permissions.cs yanlışlıkla değişirse test yakalar.
     // Kayıtlar yoktur: izin varsa yanıt 403 dışında bir şeydir, hiçbir şey değişmez.
     [Theory]
     [InlineData("GET", "/api/work-orders", "Operator,ShiftLead,Planner,Maintenance,Management,Admin")]
     [InlineData("GET", "/api/machines", "Operator,ShiftLead,Planner,Maintenance,Management,Admin")]
+    [InlineData("GET", "/api/machines/locations", "Operator,ShiftLead,Planner,Maintenance,Management,Admin")]
     [InlineData("GET", "/api/products", "Operator,ShiftLead,Planner,Maintenance,Management,Admin")]
     [InlineData("POST", "/api/work-orders/0/start", "Operator,ShiftLead")]
     [InlineData("POST", "/api/work-orders/0/pause", "Operator,ShiftLead")]

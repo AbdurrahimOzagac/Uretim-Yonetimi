@@ -305,6 +305,9 @@ namespace WorkOrders.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_audit_entries");
 
+                    b.HasIndex("At")
+                        .HasDatabaseName("ix_audit_entries_at");
+
                     b.HasIndex("Subject", "Id")
                         .IsDescending(false, true)
                         .HasDatabaseName("ix_audit_entries_subject_id");
@@ -1175,6 +1178,9 @@ namespace WorkOrders.Api.Data.Migrations
                     b.HasIndex("Status", "Id")
                         .IsDescending(false, true)
                         .HasDatabaseName("ix_work_orders_status_id");
+
+                    b.HasIndex(new[] { "DueDate" }, "ix_work_orders_due_date_all")
+                        .HasDatabaseName("ix_work_orders_due_date_all");
 
                     b.HasIndex(new[] { "MachineId" }, "ux_work_orders_one_active_per_machine")
                         .IsUnique()

@@ -404,11 +404,14 @@ export function ColumnInput({ label, kind = 'text', placeholder = 'ara', value, 
 }
 
 /** Sütun başlığının altındaki seçilen filtre. */
-export function ColumnSelect(props: Omit<ComponentProps<typeof FilterSelect>, 'all' | 'className'>) {
+export function ColumnSelect(props: Omit<ComponentProps<typeof FilterSelect>, 'all' | 'className'> & { all?: string }) {
   return <FilterSelect all="Tümü" className={`${columnFilterClass} min-w-24`} {...props} />
 }
 
 const ends = { date: ['ilk gün', 'son gün'], number: ['en az', 'en çok'] }
+
+/** Bir sütunda iki bilgi varsa iki filtre üst üste durur. */
+export const ColumnFilters = ({ children }: { children: ReactNode }) => <div className="space-y-1">{children}</div>
 
 /** İki uçlu filtre: en az ve en çok ya da ilk ve son gün. */
 export function ColumnRange({ label, kind, name, get, setFilter }: {
