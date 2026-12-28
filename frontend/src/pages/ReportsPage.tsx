@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { api } from '../api/client.ts'
@@ -6,9 +6,10 @@ import type { Metrics, OperatorReport, Report, ShiftOption } from '../api/types.
 import { Kpi, OeeCard, OeeChart, ProductionChart, ProductionKpis, ScrapReasons, StopReasons } from '../components/charts.tsx'
 import LinkRow from '../components/LinkRow.tsx'
 import SearchSelect from '../components/SearchSelect.tsx'
-import { Button, Card, FilterSelect, PageHeader, QueryView, Segmented, Table } from '../components/ui.tsx'
-import { dayFromToday, formatDay, formatDuration, formatHours, formatNumber, formatPercent, formatRate } from '../lib/format.ts'
+import { Button, Card, ErrorMessage, FilterSelect, PageHeader, QueryView, Segmented, Table } from '../components/ui.tsx'
+import { dayFromToday, formatDate, formatDay, formatDuration, formatHours, formatNumber, formatPercent, formatRate } from '../lib/format.ts'
 import { searchMachines } from '../lib/options.ts'
+import type { ReportInfo } from '../lib/reportExcel.ts'
 import { useCan } from '../lib/session.ts'
 
 const presets: Record<string, string> = { '-6': 'Son 7 gün', '-27': 'Son 4 hafta', '-90': 'Son 13 hafta', '-364': 'Son 1 yıl' }
@@ -47,15 +48,52 @@ export default function ReportsPage() {
     ? { id: Number(params.machineId), label: machineLabel || report.data?.machines.filter((m) => String(m.id) === params.machineId).map((m) => `${m.code} · ${m.name}`)[0] || `Makine #${params.machineId}` }
     : undefined
   const preset = range.to === dayFromToday() ? (Object.keys(presets).find((offset) => dayFromToday(Number(offset)) === range.from) ?? '') : ''
+
+  const shift = shifts.data?.find((s) => String(s.no) === params.shift)
+  const info: ReportInfo = [
+    ['Dönem', `${formatDay(range.from)} – ${formatDay(range.to)}`],
+    ['Vardiya', shift?.name ?? (params.shift ? `${params.shift}. vardiya` : 'Tüm vardiyalar')],
+    ['Makine', machine?.label ?? 'Tüm makineler'],
+  ]
+  const fileName = `${tab === 'operators' ? 'operator-raporu' : 'uretim-raporu'}_${range.from}_${range.to}`
+  // Filtre değişince yenisi gelene kadar eski rapor görünür; o sırada alınan dosyanın başlığı içeriğiyle uyuşmazdı.
+  const shown = tab === 'operators' ? operators : report
+  const ready = shown.isSuccess && !shown.isPlaceholderData && !shown.isError
+  const excel = useMutation({
+    mutationFn: async () => {
+      // Excel kütüphanesi yalnızca düğmeye basınca indirilir.
+      const { saveOperators, saveReport } = await import('../lib/reportExcel.ts')
+      if (tab === 'operators') await saveOperators(operators.data!, info, fileName)
+      else await saveReport(report.data!, info, fileName)
+    },
+  })
+  const print = () => {
+    // Tarayıcı, PDF dosyasına sayfanın başlığını ad olarak verir.
+    const title = document.title
+    document.title = fileName
+    window.print()
+    document.title = title
+  }
+
   const dateClass = 'rounded-md border border-slate-300 bg-white px-2 py-2 text-sm'
 
   return (
     <>
       <PageHeader title="Raporlar">
-        <Segmented label="Rapor" options={tabs} value={tab} onChange={(value) => set({ tab: value })} />
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <Segmented label="Rapor" options={tabs} value={tab} onChange={(value) => set({ tab: value })} />
+          <Button variant="secondary" disabled={!ready || excel.isPending} onClick={() => excel.mutate()}>{excel.isPending ? 'Hazırlanıyor…' : 'Excel’e aktar'}</Button>
+          <Button variant="secondary" disabled={!ready} onClick={print}>PDF / Yazdır</Button>
+        </div>
       </PageHeader>
 
-      <Card className="mb-4 flex flex-wrap items-end gap-3 p-4">
+      {excel.error && <div className="mb-4 print:hidden"><ErrorMessage message="Excel dosyası hazırlanamadı. Sayfayı yenileyip tekrar deneyin." /></div>}
+      <div className="mb-4 hidden text-sm print:block">
+        <p className="text-base font-semibold">{tabs[tab as keyof typeof tabs]}</p>
+        <p>{info.map(([label, value]) => `${label}: ${value}`).join(' · ')}</p>
+        <p className="text-slate-600">Alındığı zaman: {formatDate(new Date(shown.dataUpdatedAt).toISOString())}</p>
+      </div>
+      <Card className="mb-4 flex flex-wrap items-end gap-3 p-4 print:hidden">
         <Segmented label="Dönem" options={presets} value={preset} onChange={(offset) => set({ from: dayFromToday(Number(offset)), to: dayFromToday() })} />
         <span className="flex items-center gap-2">
           <input type="date" aria-label="Başlangıç" className={dateClass} value={range.from} onChange={(e) => set({ from: e.target.value })} />
@@ -98,9 +136,9 @@ const Heading = ({ children }: { children: ReactNode }) => <h2 className="px-5 p
 function Production({ data }: { data: Report }) {
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-3"><ProductionKpis total={data.total} previous={data.previous} /></div>
+      <div className="grid gap-4 md:grid-cols-3 print:grid-cols-3"><ProductionKpis total={data.total} previous={data.previous} /></div>
       <ProductionChart days={data.days} />
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2 print:grid-cols-2">
         <Card>
           <Heading>Vardiyalar</Heading>
           <Table headers={['Vardiya', 'Sağlam', 'Fire', 'Fire oranı']}>
@@ -138,7 +176,7 @@ const ratioHeaders = ['OEE', 'Kullanılabilirlik', 'Performans', 'Kalite']
 function Oee({ data }: { data: Report }) {
   return (
     <>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2 print:grid-cols-2">
         <OeeCard total={data.total} previous={data.previous} period={`${formatDay(data.from)} – ${formatDay(data.to)}`} />
         <OeeChart days={data.days} />
       </div>
@@ -158,7 +196,7 @@ function Oee({ data }: { data: Report }) {
 function Stops({ data }: { data: Report }) {
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-3 print:grid-cols-3">
         <Kpi label="Plansız duruş" value={formatHours(data.total.stopSeconds)} note="OEE’yi düşürür" />
         <Kpi label="Planlı bakım ve kullanım dışı" value={formatHours(data.total.plannedStopSeconds)} note="OEE’ye girmez" />
         <Kpi label="İşi olmadan geçen süre" value={formatHours(data.total.idleSeconds)} note="OEE’ye girmez; planlamayla azaltılabilir" />
@@ -191,7 +229,10 @@ function MachineTable({ data, title, headers, order, cells }: {
         ))}
       </Table>
       {!all && rows.length > 15 && (
-        <div className="border-t border-slate-200 p-3"><Button variant="secondary" onClick={() => setAll(true)}>Bütün makineleri göster ({formatNumber(rows.length)})</Button></div>
+        <div className="border-t border-slate-200 p-3 text-sm">
+          <Button variant="secondary" className="print:hidden" onClick={() => setAll(true)}>Bütün makineleri göster ({formatNumber(rows.length)})</Button>
+          <span className="hidden print:inline">{formatNumber(rows.length)} makineden ilk 15’i gösteriliyor.</span>
+        </div>
       )}
     </Card>
   )

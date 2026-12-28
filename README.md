@@ -77,6 +77,7 @@ Bir kişiye birden çok rol verilebilir. Tablo tek yerde durur: `backend/WorkOrd
 - **Eşzamanlılık:** değişiklikler satır kilidiyle sıraya girer. Makine başına tek devam eden iş, hedefin aşılmaması ve durum/tarih tutarlılığı veritabanı kısıtlarıyla da korunur.
 - **Çift kayıt:** bağlantı koparsa aynı giriş aynı `requestId` ile tekrar gönderilir ve bir kez sayılır.
 - **Raporlar** ham kayıtları değil, günlük özet tablolarını okur. Özetler üretim girişiyle aynı transaction içinde güncellenir; `SELECT rebuild_summaries();` onları ham kayıtlardan yeniden kurar.
+- **Excel ve PDF** ekrandaki raporun verisinden tarayıcıda hazırlanır; aynı filtreler ve aynı yetkiler geçerlidir. Excel dosyasında bütün makineler bulunur. PDF için tarayıcının “PDF olarak kaydet” seçeneği kullanılır.
 - **Listeler** en çok 10.000 kayıt sayar ve gezdirir; daha fazlası "10.000+" görünür. Daha eskisine arama ve filtreyle ulaşılır.
 - **İşlem geçmişi** değişiklikle aynı transaction içinde yazılır. Üretim girişlerinin kimin olduğu kendi kayıtlarında durur.
 - **Oturum**, JavaScript'in okuyamadığı bir çerezdedir. 5 yanlış şifre hesabı 5 dakika kilitler. Rol değişikliği veya hesabın kapatılması açık oturumlara en geç 1 dakikada yansır.
@@ -133,7 +134,7 @@ Hesaplar `operator`, `amir`, `planlama`, `bakim`, `yonetim` ve `sistem`; şifrel
 
 Kısa sunum akışı:
 1. Sunumdan önce ikinci komutla veriyi bugüne tamamlayın.
-2. `yonetim`: dashboard, canlı makine panosu, OEE ve duruş raporu.
+2. `yonetim`: dashboard, canlı makine panosu, OEE ve duruş raporu; raporu Excel veya PDF olarak alma.
 3. `operator`: bir işe üretim girin, sonra arıza bildirin. İş duraklar, makine bakıma geçer.
 4. `bakim`: makineyi yeniden açın.
 5. `yonetim`: İşlem Geçmişi'nde az önce kimin ne yaptığını gösterin.

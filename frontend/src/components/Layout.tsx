@@ -26,7 +26,7 @@ export default function Layout({ me }: { me: Me }) {
 
   return (
     <div className="min-h-dvh lg:flex">
-      <aside className="flex flex-col bg-slate-900 px-3 py-4 text-slate-300 lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0">
+      <aside className="flex flex-col print:hidden bg-slate-900 px-3 py-4 text-slate-300 lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0">
         <Brand className="mb-4 px-3 lg:mb-8" />
         <nav aria-label="Ana menü" className="flex flex-wrap gap-1 lg:flex-col">
           {links.filter((link) => link.needs.some((p) => me.permissions.includes(p))).map((link) => (
@@ -58,7 +58,7 @@ export default function Layout({ me }: { me: Me }) {
           <div className="px-3 pt-2"><SystemStatusBadge /></div>
         </div>
       </aside>
-      <main className="min-w-0 grow px-4 py-6 lg:px-8 lg:py-8">
+      <main className="min-w-0 grow print:p-0! px-4 py-6 lg:px-8 lg:py-8">
         <div className="mx-auto max-w-7xl"><Outlet /></div>
       </main>
     </div>

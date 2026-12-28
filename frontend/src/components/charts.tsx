@@ -221,7 +221,7 @@ export function MachineOutputChart({ machines }: { machines: Report['machines'] 
 
 function DataTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
   return (
-    <details className="mt-3 text-sm">
+    <details className="mt-3 text-sm print:hidden">
       <summary className="cursor-pointer text-slate-600">Tablo olarak göster</summary>
       <div className="max-h-80 overflow-y-auto">
         <Table headers={headers}>
