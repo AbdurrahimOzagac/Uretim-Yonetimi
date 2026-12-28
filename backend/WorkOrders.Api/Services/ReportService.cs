@@ -88,13 +88,13 @@ public class ReportService(AppDbContext db, IDbContextFactory<AppDbContext> cont
             SELECT day, shift::int AS shift, starts_at AS start, least(ends_at, @now) AS "end"
             FROM shift_windows(@from, @to) WHERE starts_at < @now AND (@shift IS NULL OR shift = @shift)
             """, Parameters(previousFrom), ct);
-        await Task.WhenAll(productionTask, timeTask, machineProductionTask, machineTimeTask, liveTask, productTask, windowTask);
-
-        var scrap = await db.ScrapDaily.AsNoTracking()
+        var scrapTask = db.ScrapDaily.AsNoTracking()
             .Where(s => s.Day >= from && s.Day <= to && (query.Shift == null || s.Shift == query.Shift) &&
                 (query.MachineId == null || s.MachineId == query.MachineId))
             .GroupBy(s => s.Reason).Select(g => new { Reason = g.Key, Quantity = g.Sum(s => s.Quantity) })
             .ToListAsync(ct);
+        await Task.WhenAll(productionTask, timeTask, machineProductionTask, machineTimeTask, liveTask, productTask, windowTask, scrapTask);
+
         var machines = await db.Machines.AsNoTracking()
             .Where(m => query.MachineId == null || m.Id == query.MachineId).OrderBy(m => m.Code)
             .Select(m => new { m.Id, m.Code, m.Name, m.CreatedAt }).ToListAsync(ct);
@@ -125,7 +125,7 @@ public class ReportService(AppDbContext db, IDbContextFactory<AppDbContext> cont
             machines.Select(m => new MachineReportResponse(m.Id, m.Code, m.Name, Metrics(
                 machineProduction[m.Id], machineTime[m.Id], windows.Where(w => w.Day >= from).Sum(w => Available(w, m.CreatedAt.UtcDateTime))))).ToList(),
             await productTask,
-            scrap.Where(s => s.Quantity > 0).OrderByDescending(s => s.Quantity).Select(s => new ScrapReasonResponse(s.Reason, s.Quantity)).ToList(),
+            (await scrapTask).Where(s => s.Quantity > 0).OrderByDescending(s => s.Quantity).Select(s => new ScrapReasonResponse(s.Reason, s.Quantity)).ToList(),
             times.Where(t => t.Day >= from && t.Kind != MachineTimeDaily.Run).GroupBy(t => t.Kind)
                 .Select(g => new StopResponse(Enum.Parse<StopCategory>(g.Key), g.Sum(t => t.Seconds)))
                 .OrderByDescending(t => t.Seconds).ToList());

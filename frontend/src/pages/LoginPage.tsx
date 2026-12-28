@@ -4,7 +4,7 @@ import { api } from '../api/client.ts'
 import { Brand } from '../components/Layout.tsx'
 import PasswordForm from '../components/PasswordForm.tsx'
 import { Button, ErrorMessage, TextField } from '../components/ui.tsx'
-import { endSession } from '../lib/session.ts'
+import { useLogout } from '../lib/session.ts'
 
 /** Giriş, ilk şifre ve rol bekleme ekranlarının ortak görünümü. */
 function Welcome({ title, text, children }: { title: string; text: string; children: ReactNode }) {
@@ -79,11 +79,12 @@ export const FirstPasswordPage = () => (
 
 export function NoRolePage() {
   const queryClient = useQueryClient()
+  const logout = useLogout()
   return (
     <Welcome title="Rolünüz henüz tanımlanmadı" text="Hesabınız açık ama hiçbir yetkiniz yok. Sistem yöneticinizden rol isteyin.">
       <div className="flex gap-2">
         <Button onClick={() => queryClient.invalidateQueries({ queryKey: ['me'] })}>Yeniden kontrol et</Button>
-        <Button variant="secondary" onClick={() => api.post('/auth/logout').finally(() => endSession(queryClient))}>Çıkış</Button>
+        <Button variant="secondary" disabled={logout.isPending} onClick={() => logout.mutate()}>Çıkış</Button>
       </div>
     </Welcome>
   )

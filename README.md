@@ -100,20 +100,20 @@ Listelerde `search`, `page`, `pageSize`, `sort`, `desc` ve filtreler kullanılı
 
 ## Performans
 
-5 milyon üretim kaydıyla ölçüldü (i7-10700, Docker Desktop, tek kullanıcı, 7 isteğin ortancası):
+102 milyon üretim girişi, 2,1 milyon iş emri ve 500 makineyle ölçüldü (5 yıllık veri, 22 GB; i7-10700, Docker Desktop, tek kullanıcı, 7 isteğin ortancası):
 
 | İstek | Süre |
 |---|---|
-| İş emri listesi ve filtreler | 5–20 ms |
-| Arama | 17–42 ms |
-| Tüm işleri farklı sütunlara göre sıralama | 37–58 ms |
-| İş emri detayı ve üretim kayıtları | 4–27 ms |
-| Dashboard sayıları | 43 ms |
-| Canlı makine panosu (500 makine) | 28 ms |
-| Rapor: bugün / 30 gün / 1 yıl | 17 / 127 / 268 ms |
-| Operatör karşılaştırma: 30 gün / 1 yıl | 33 / 340–363 ms |
+| İş emri listesi ve filtreler | 5–28 ms |
+| İş emri detayı ve üretim kayıtları | 5–17 ms |
+| Arama | 20–382 ms |
+| Tüm işleri önceliğe, termine veya ilerlemeye göre sıralama | 275–328 ms |
+| Dashboard sayıları | 138 ms |
+| Canlı makine panosu | 28 ms |
+| Rapor: bugün / 30 gün / 1 yıl | 14 / 60 / 430 ms |
+| Operatör karşılaştırma: 30 gün / 1 yıl | 44 / 273 ms |
 
-1 yıllık rapor süreleri, özet tablolarda tam bir yıllık veri varken ölçüldü.
+Rapor süreleri ham kayıt sayısına değil, seçilen döneme bağlıdır. Arama, sıralama ve dashboard sayıları ise iş emri sayısıyla birlikte uzar; on milyonlarca iş emrinde ilk ele alınacak yerler bunlardır.
 
 ## Büyük veri ve sunum ortamı
 
@@ -123,7 +123,7 @@ Asıl uygulamadan ayrı bir veritabanıyla http://localhost:8081 adresinde çal�
 docker compose -f docker-compose.demo.yml up -d --build
 ```
 
-Veriyi üretir. İlk seferde 5 yıl (yaklaşık yarım saat), sonraki seferlerde yalnızca bugüne kadar eksik kalan vardiyalar:
+Veriyi üretir. İlk seferde 5 yıl (100 milyon giriş, yaklaşık 20 dakika ve 22 GB disk), sonraki seferlerde yalnızca bugüne kadar eksik kalan vardiyalar:
 
 ```powershell
 docker compose -f docker-compose.demo.yml exec -T db psql -U app -d work_orders -q -f /demo/seed.sql

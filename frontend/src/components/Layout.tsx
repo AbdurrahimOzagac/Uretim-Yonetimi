@@ -1,9 +1,7 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, NavLink, Outlet } from 'react-router'
-import { api } from '../api/client.ts'
 import type { Me, Permission } from '../api/types.ts'
 import { roleLabels } from '../lib/format.ts'
-import { endSession } from '../lib/session.ts'
+import { useLogout } from '../lib/session.ts'
 import { Icon, type IconName } from './icons.tsx'
 import SystemStatusBadge from './SystemStatusBadge.tsx'
 
@@ -23,11 +21,7 @@ const initials = (name: string) =>
   name.split(/\s+/).map((word) => word[0]).slice(0, 2).join('').toLocaleUpperCase('tr')
 
 export default function Layout({ me }: { me: Me }) {
-  const queryClient = useQueryClient()
-  const logout = useMutation({
-    mutationFn: () => api.post('/auth/logout'),
-    onSuccess: () => endSession(queryClient),
-  })
+  const logout = useLogout()
   const itemClass = 'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium outline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-blue-400'
 
   return (

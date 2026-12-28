@@ -228,15 +228,16 @@ WHERE a IS NOT NULL ORDER BY a;
   SELECT definition FROM saved_indexes \gexec
 \endif
 
--- Günlük özetler: uygulamanın her kayıtta yaptığı işin toplu hâli.
+-- Günlük özetler: uygulamanın her kayıtta yaptığı işin toplu hâli. Gerçekte olduğu gibi gün sırasıyla yazılır;
+-- karışık yazılsaydı raporlar her satırı diskte ayrı yerden okurdu.
 INSERT INTO production_daily AS d (day, shift, machine_id, product_id, user_id, quantity, scrap_quantity, ideal_seconds)
 SELECT r.day, r.shift, w.machine_id, w.product_id, r.recorded_by_id, sum(r.quantity), sum(r.scrap_quantity), sum((r.quantity::bigint + r.scrap_quantity) * w.unit_production_seconds)
-FROM production_records r JOIN work_orders w ON w.id = r.work_order_id WHERE r.id > :last_record GROUP BY 1, 2, 3, 4, 5
+FROM production_records r JOIN work_orders w ON w.id = r.work_order_id WHERE r.id > :last_record GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5
 ON CONFLICT (day, shift, machine_id, product_id, user_id) DO UPDATE SET quantity = d.quantity + excluded.quantity,
   scrap_quantity = d.scrap_quantity + excluded.scrap_quantity, ideal_seconds = d.ideal_seconds + excluded.ideal_seconds;
 INSERT INTO scrap_daily AS d (day, shift, machine_id, reason, quantity)
 SELECT r.day, r.shift, w.machine_id, r.scrap_reason, sum(r.scrap_quantity)
-FROM production_records r JOIN work_orders w ON w.id = r.work_order_id WHERE r.id > :last_record AND r.scrap_reason IS NOT NULL GROUP BY 1, 2, 3, 4
+FROM production_records r JOIN work_orders w ON w.id = r.work_order_id WHERE r.id > :last_record AND r.scrap_reason IS NOT NULL GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4
 ON CONFLICT (day, shift, machine_id, reason) DO UPDATE SET quantity = d.quantity + excluded.quantity;
 INSERT INTO machine_time_daily AS d (day, shift, machine_id, kind, seconds)
 SELECT s.day, s.shift, t.machine_id, t.kind, sum(s.seconds)
@@ -247,7 +248,7 @@ FROM (
   UNION ALL SELECT r.machine_id, 'Run', r.started_at, r.ended_at FROM work_order_runs r JOIN finished f ON f.run_id = r.id
 \endif
   UNION ALL SELECT machine_id, category, started_at, ended_at FROM machine_status_changes WHERE id > :last_change AND ended_at IS NOT NULL AND category IS NOT NULL) t
-CROSS JOIN LATERAL shift_seconds(t.started_at, t.ended_at) s GROUP BY 1, 2, 3, 4
+CROSS JOIN LATERAL shift_seconds(t.started_at, t.ended_at) s GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4
 ON CONFLICT (day, shift, machine_id, kind) DO UPDATE SET seconds = d.seconds + excluded.seconds;
 
 DELETE FROM demo_seed;

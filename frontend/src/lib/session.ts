@@ -1,4 +1,5 @@
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router'
 import { ApiError, api } from '../api/client.ts'
 import type { Me, Permission } from '../api/types.ts'
 
@@ -26,6 +27,22 @@ export const useCan = (permission: Permission) => usePermissions()(permission)
 export function endSession(client: QueryClient) {
   client.setQueryData(['me'], null)
   client.removeQueries({ predicate: (query) => query.queryKey[0] !== 'me' })
+}
+
+/**
+ * "Kullanıcı değiştir" ve "Çıkış". Sıradaki kişi kendi açılış sayfasından başlar; öncekinin sayfasında kalsaydı
+ * yetkisi olmayan bir ekranla karşılaşabilirdi.
+ */
+export function useLogout() {
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  return useMutation({
+    mutationFn: () => api.post('/auth/logout'),
+    onSuccess: () => {
+      void navigate('/')
+      endSession(client)
+    },
+  })
 }
 
 /** Kullanıcının açılış sayfası. */
