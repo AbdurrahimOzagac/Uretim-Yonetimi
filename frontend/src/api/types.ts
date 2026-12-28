@@ -50,7 +50,7 @@ export type AuditEntry = {
 
 export type WorkOrderRun = { id: number; startedAt: string; endedAt: string | null }
 
-export type Paged<T> = { items: T[]; page: number; pageSize: number; totalCount: number }
+export type Paged<T> = { items: T[]; page: number; pageSize: number; totalCount: number; hasMore: boolean }
 
 export type Machine = {
   id: number
@@ -145,20 +145,56 @@ export type Dashboard = {
   machinesDueForMaintenance: number
   targetQuantity: number
   producedQuantity: number
-  topMachines: {
-    machineId: number
-    machineCode: string
-    machineName: string
-    targetQuantity: number
-    producedQuantity: number
-  }[]
 }
 
-export type ProductionReport = {
-  from: string
-  to: string
+export type MachineBoardItem = {
+  id: number
+  code: string
+  name: string
+  status: MachineStatus
+  stopCategory: StopCategory | null
+  stoppedAt: string | null
+  workOrderId: number | null
+  productName: string | null
+  producedQuantity: number | null
+  targetQuantity: number | null
+}
+
+/** Oranlar 0–1 arasıdır; o dönemde çalışma yoksa null. */
+export type Metrics = {
   quantity: number
   scrapQuantity: number
-  days: { date: string; quantity: number; scrapQuantity: number }[]
-  scrapReasons: { reason: ScrapReason; quantity: number }[]
+  runSeconds: number
+  stopSeconds: number
+  plannedStopSeconds: number
+  idleSeconds: number
+  availability: number | null
+  performance: number | null
+  quality: number | null
+  oee: number | null
 }
+
+export type Report = {
+  from: string
+  to: string
+  total: Metrics
+  previous: Metrics
+  days: { date: string; metrics: Metrics }[]
+  shifts: { shift: number; name: string; metrics: Metrics }[]
+  machines: { id: number; code: string; name: string; metrics: Metrics }[]
+  products: { id: number; stockCode: string; name: string; quantity: number; scrapQuantity: number }[]
+  scrapReasons: { reason: ScrapReason; quantity: number }[]
+  stops: { category: StopCategory; seconds: number }[]
+}
+
+export type OperatorReport = {
+  userId: number
+  name: string
+  quantity: number
+  scrapQuantity: number
+  standardHours: number
+  shifts: number
+  standardHoursPerShift: number
+}
+
+export type ShiftOption = { no: number; name: string; start: string; end: string }

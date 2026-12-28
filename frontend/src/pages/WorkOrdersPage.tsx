@@ -5,20 +5,22 @@ import { Controller, useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { z } from 'zod'
 import { api } from '../api/client.ts'
-import type { Machine, Paged, Product, WorkOrder } from '../api/types.ts'
+import type { Paged, WorkOrder } from '../api/types.ts'
 import SearchSelect, { type Option } from '../components/SearchSelect.tsx'
 import {
   Button, Card, ErrorMessage, FilterCheckbox, FilterSelect, FormActions, Modal, PageHeader, Pagination, QueryView, SearchInput, SelectField,
   TextAreaField, TextField,
 } from '../components/ui.tsx'
 import WorkOrderTable from '../components/WorkOrderTable.tsx'
-import { dayFromToday, machineStatusLabels, priorityLabels, workOrderStatusLabels } from '../lib/format.ts'
+import { dayFromToday, priorityLabels, workOrderStatusLabels } from '../lib/format.ts'
 import { optionalDay, optionalText, quantityField, showServerError } from '../lib/forms.ts'
+import { searchMachines, searchProducts } from '../lib/options.ts'
 import { useCan } from '../lib/session.ts'
 import { useListParams } from '../lib/useListParams.ts'
 
 const sorts = ['id', 'machine', 'product', 'priority', 'dueDate', 'status', 'progress']
 const defaultSort = { sort: 'id', desc: true }
+const dateClass = 'rounded-md border border-slate-300 bg-white px-2 py-1.5'
 
 export default function WorkOrdersPage() {
   const { page, get, setPage, setFilter, sorting, toggleSort } = useListParams(defaultSort, sorts)
@@ -28,7 +30,10 @@ export default function WorkOrdersPage() {
   const status = get('status') in workOrderStatusLabels ? get('status') : ''
   const priority = get('priority') in priorityLabels ? get('priority') : ''
   const overdue = get('overdue') === 'true'
-  const params = { page, search, status, priority, overdue: overdue || undefined, ...sorting }
+  const [createdFrom, createdTo] = [get('createdFrom'), get('createdTo')]
+  const params = {
+    page, search, status, priority, overdue: overdue || undefined, createdFrom: createdFrom || undefined, createdTo: createdTo || undefined, ...sorting,
+  }
   const orders = useQuery({
     queryKey: ['work-orders', params],
     queryFn: () => api.get<Paged<WorkOrder>>('/work-orders', params),
@@ -45,6 +50,12 @@ export default function WorkOrdersPage() {
         <FilterSelect label="Durum filtresi" all="Tüm durumlar" options={workOrderStatusLabels} value={status} onChange={(value) => setFilter('status', value)} />
         <FilterSelect label="Öncelik filtresi" all="Tüm öncelikler" options={priorityLabels} value={priority} onChange={(value) => setFilter('priority', value)} />
         <FilterCheckbox label="Gecikenler" checked={overdue} onChange={(checked) => setFilter('overdue', checked ? 'true' : '')} />
+        <span className="flex items-center gap-2 text-sm">
+          Açılış
+          <input type="date" aria-label="Açılış tarihi, en erken" className={dateClass} value={createdFrom} onChange={(e) => setFilter('createdFrom', e.target.value)} />
+          –
+          <input type="date" aria-label="Açılış tarihi, en geç" className={dateClass} value={createdTo} onChange={(e) => setFilter('createdTo', e.target.value)} />
+        </span>
       </div>
 
       <QueryView query={orders}>
@@ -54,7 +65,7 @@ export default function WorkOrdersPage() {
               orders={data.items}
               sorting={sorting}
               onSort={toggleSort}
-              empty={search || status || priority || overdue ? 'Bu filtrelere uyan iş emri yok.' : 'Henüz iş emri yok.'}
+              empty={search || status || priority || overdue || createdFrom || createdTo ? 'Bu filtrelere uyan iş emri yok.' : 'Henüz iş emri yok.'}
             />
             <Pagination {...data} onChange={setPage} />
           </Card>
@@ -64,20 +75,6 @@ export default function WorkOrdersPage() {
       {creating && <CreateWorkOrderModal onClose={() => setCreating(false)} />}
     </>
   )
-}
-
-async function searchMachines(search: string): Promise<Option[]> {
-  const { items } = await api.get<Paged<Machine>>('/machines', { search })
-  return items.map((m) => ({
-    id: m.id,
-    label: `${m.code} · ${m.name}`,
-    note: m.status === 'Active' ? undefined : machineStatusLabels[m.status],
-  }))
-}
-
-async function searchProducts(search: string): Promise<Option[]> {
-  const { items } = await api.get<Paged<Product>>('/products', { search, isActive: true })
-  return items.map((p) => ({ id: p.id, label: `${p.stockCode} · ${p.name}` }))
 }
 
 const option = (message: string) =>

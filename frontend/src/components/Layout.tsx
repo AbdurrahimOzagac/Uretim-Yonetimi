@@ -10,6 +10,7 @@ import SystemStatusBadge from './SystemStatusBadge.tsx'
 /** needs: bu yetkilerden biri olan kullanıcıya görünür. */
 const links: { to: string; label: string; icon: IconName; needs: Permission[] }[] = [
   { to: '/dashboard', label: 'Dashboard', icon: 'dashboard', needs: ['ViewReports'] },
+  { to: '/reports', label: 'Raporlar', icon: 'reports', needs: ['ViewReports'] },
   { to: '/my-orders', label: 'İş Emirlerim', icon: 'tasks', needs: ['Produce', 'Plan'] },
   { to: '/work-orders', label: 'İş Emirleri', icon: 'orders', needs: ['View'] },
   { to: '/machines', label: 'Makineler', icon: 'machines', needs: ['View'] },

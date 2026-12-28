@@ -100,9 +100,16 @@ export function dayFromToday(offset = 0) {
 const rateFormat = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 })
 export const formatRate = (part: number, whole: number) => `%${rateFormat.format(whole > 0 ? (part / whole) * 100 : 0)}`
 
+/** 0–1 arası oran; hesaplanamıyorsa çizgi. */
+export const formatPercent = (ratio: number | null) => (ratio === null ? '—' : `%${rateFormat.format(ratio * 100)}`)
+
 /** Aşağı yuvarlanır: 999/1000 üretim %100 görünmemelidir. */
 export const percent = (produced: number, target: number) =>
   target > 0 ? Math.floor((produced / target) * 100) : 0
+
+/** Birçok makinenin toplam süresi; gün yazmak burada yanıltıcı olurdu. */
+export const formatHours = (seconds: number) =>
+  seconds < 7200 ? formatDuration(seconds) : `${formatNumber(Math.round(seconds / 3600))} sa`
 
 export function formatDuration(totalSeconds: number) {
   if (totalSeconds < 60) return `${formatNumber(Math.ceil(totalSeconds))} sn`

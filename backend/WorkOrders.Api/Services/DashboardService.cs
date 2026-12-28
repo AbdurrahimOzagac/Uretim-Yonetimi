@@ -8,42 +8,25 @@ namespace WorkOrders.Api.Services;
 
 public class DashboardService(AppDbContext db, WorkOrderService orders, FactoryClock clock)
 {
-    private const int TopMachineCount = 10;
-
     public async Task<DashboardResponse> GetAsync(CancellationToken ct)
     {
-        // Tablo tek kez okunur. Sonuç en fazla makine sayısı x 4 satırdır;
-        // bütün göstergeler aynı sonuçtan hesaplandığı için birbiriyle tutarlıdır.
+        // Tablo tek kez okunur; bütün göstergeler aynı sonuçtan hesaplandığı için birbiriyle tutarlıdır.
         var groups = await db.WorkOrders
-            .GroupBy(w => new { w.MachineId, w.Status })
+            .GroupBy(w => w.Status)
             .Select(g => new
             {
-                g.Key.MachineId,
-                g.Key.Status,
+                Status = g.Key,
                 Count = g.Count(),
                 Target = g.Sum(w => (long)w.TargetQuantity),
                 Produced = g.Sum(w => (long)w.ProducedQuantity)
             })
-            .ToListAsync(ct);
+            .ToDictionaryAsync(g => g.Status, ct);
 
-        int CountOf(WorkOrderStatus status) => groups.Where(g => g.Status == status).Sum(g => g.Count);
-
-        var valid = groups.Where(g => g.Status != WorkOrderStatus.Cancelled).ToList();
-        var top = valid
-            .GroupBy(g => g.MachineId)
-            .Select(g => new { MachineId = g.Key, Target = g.Sum(x => x.Target), Produced = g.Sum(x => x.Produced) })
-            .Where(m => m.Produced > 0)
-            .OrderByDescending(m => m.Produced).ThenBy(m => m.MachineId)
-            .Take(TopMachineCount)
-            .ToList();
-
-        var topIds = top.Select(m => m.MachineId).ToList();
-        var machines = await db.Machines.AsNoTracking()
-            .Where(m => topIds.Contains(m.Id))
-            .ToDictionaryAsync(m => m.Id, ct);
+        int CountOf(WorkOrderStatus status) => groups.GetValueOrDefault(status)?.Count ?? 0;
+        var valid = groups.Values.Where(g => g.Status != WorkOrderStatus.Cancelled).ToList();
 
         return new DashboardResponse(
-            groups.Sum(g => g.Count),
+            groups.Values.Sum(g => g.Count),
             CountOf(WorkOrderStatus.Pending),
             CountOf(WorkOrderStatus.InProgress),
             CountOf(WorkOrderStatus.Completed),
@@ -51,9 +34,7 @@ public class DashboardService(AppDbContext db, WorkOrderService orders, FactoryC
             await orders.CountOverdueAsync(ct),
             await db.Machines.CountAsync(MachineService.IsMaintenanceDue(clock.Today), ct),
             valid.Sum(g => g.Target),
-            valid.Sum(g => g.Produced),
-            top.Select(m => new MachineProductionResponse(
-                m.MachineId, machines[m.MachineId].Code, machines[m.MachineId].Name, m.Target, m.Produced)).ToList());
+            valid.Sum(g => g.Produced));
     }
 
     /// <summary>Makinelerin şu anki hâli: canlı durum panosu.</summary>

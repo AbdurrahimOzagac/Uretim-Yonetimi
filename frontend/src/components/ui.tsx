@@ -132,6 +132,25 @@ export function FilterSelect({
   )
 }
 
+/** Az sayıda seçenekten birini seçen bitişik düğmeler. */
+export function Segmented({ label, options, value, onChange }: {
+  label: string
+  options: Record<string, string>
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex flex-wrap rounded-lg bg-slate-200/70 p-1 text-sm font-medium">
+      {Object.entries(options).map(([key, text]) => (
+        <button key={key} type="button" aria-pressed={key === value} onClick={() => onChange(key)}
+          className={`cursor-pointer rounded-md px-3 py-1.5 focus-visible:outline-2 focus-visible:outline-blue-600 ${key === value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function FilterCheckbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <label className="flex cursor-pointer items-center gap-2 text-sm">
@@ -268,11 +287,14 @@ export function Pagination({
   page,
   pageSize,
   totalCount,
+  hasMore,
   onChange,
 }: {
   page: number
   pageSize: number
   totalCount: number
+  /** Sunucu yalnızca ilk 10.000 kaydı sayar ve gezdirir. */
+  hasMore: boolean
   onChange: (page: number) => void
 }) {
   const lastPage = Math.max(1, Math.ceil(totalCount / pageSize))
@@ -280,7 +302,8 @@ export function Pagination({
   return (
     <nav aria-label="Sayfalar" className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-sm text-slate-600">
       <span>
-        {formatNumber(totalCount)} kayıt · Sayfa {formatNumber(page)} / {formatNumber(lastPage)}
+        {formatNumber(totalCount)}{hasMore && '+'} kayıt · Sayfa {formatNumber(page)} / {formatNumber(lastPage)}
+        {hasMore && page >= lastPage && <strong className="ml-2 font-medium text-amber-900">Devamı için arama veya filtre kullanın.</strong>}
       </span>
       <span className="flex gap-2">
         <Button variant="secondary" disabled={page <= 1} onClick={() => onChange(1)}>

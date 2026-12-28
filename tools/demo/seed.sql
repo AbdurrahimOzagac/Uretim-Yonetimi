@@ -81,7 +81,7 @@ SELECT :'now'::timestamptz AS now,
 -- Şu an duran makineler ve ne zamandır durdukları. Sonraki çalıştırmalarda gerçek durum okunur.
 CREATE TEMP TABLE stopped AS
 \if :first
-  SELECT id AS machine_id, status, CASE WHEN status = 'Passive' THEN 'OutOfUse' ELSE (ARRAY['Breakdown','Breakdown','Material','PlannedMaintenance','Setup'])[1 + id % 5] END AS category,
+  SELECT id AS machine_id, status, CASE WHEN status = 'Passive' THEN 'OutOfUse' ELSE (ARRAY['Breakdown','Breakdown','Material','PlannedMaintenance','Setup'])[1 + id / 20 % 5] END AS category,
          :'now'::timestamptz - CASE WHEN status = 'Passive' THEN random() * :days / 2 * interval '1 day' ELSE (0.2 + random() * 5) * interval '1 hour' END AS at
   FROM machines WHERE status <> 'Active';
 \else

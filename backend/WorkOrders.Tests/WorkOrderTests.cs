@@ -316,8 +316,6 @@ public class WorkOrderTests(ApiFixture api)
         // Toplam, int sınırını (2,1 milyar) aşsa da doğru olmalıdır.
         Assert.Equal(3_000_000_050, after.TargetQuantity - before.TargetQuantity);
         Assert.Equal(2_900_000_000, after.ProducedQuantity - before.ProducedQuantity);
-        Assert.Equal(900_000_000, after.TopMachines.Single(m => m.MachineId == active.MachineId).ProducedQuantity);
-        Assert.InRange(after.TopMachines.Count, 3, 10);
     }
 
     [Fact]

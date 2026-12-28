@@ -20,8 +20,13 @@ public class DashboardController(DashboardService dashboard) : ControllerBase
 
 [ApiController]
 [Route("api/reports")]
-public class ReportsController(ReportService reports) : ControllerBase
+public class ReportsController(ReportService reports, FactoryClock clock) : ControllerBase
 {
+    /// <summary>Tanımlı vardiyalar; rapor filtresi için.</summary>
+    [HttpGet("shifts")]
+    [RequirePermission(Permission.ViewReports)]
+    public IEnumerable<ShiftSetting> GetShifts() => clock.Shifts;
+
     /// <summary>Üretim, fire, duruş ve OEE; önceki aynı uzunluktaki dönemle birlikte.</summary>
     [HttpGet]
     [RequirePermission(Permission.ViewReports)]

@@ -15,8 +15,10 @@ import UsersPage from './pages/UsersPage.tsx'
 import WorkOrderDetailPage from './pages/WorkOrderDetailPage.tsx'
 import WorkOrdersPage from './pages/WorkOrdersPage.tsx'
 
-// Grafik kütüphanesi büyük olduğu için yalnızca dashboard açılınca indirilir.
+// Grafik kütüphanesi büyük olduğu için yalnızca bu sayfalar açılınca indirilir.
 const DashboardPage = lazy(() => import('./pages/DashboardPage.tsx'))
+const ReportsPage = lazy(() => import('./pages/ReportsPage.tsx'))
+const loading = <p className="text-slate-500">Yükleniyor…</p>
 
 export default function App() {
   const session = useMe()
@@ -34,10 +36,8 @@ export default function App() {
           <Routes>
             <Route element={<Layout me={me} />}>
               <Route index element={<Navigate to={homeOf(me)} replace />} />
-              <Route
-                path="dashboard"
-                element={guard('ViewReports', <Suspense fallback={<p className="text-slate-500">Yükleniyor…</p>}><DashboardPage /></Suspense>)}
-              />
+              <Route path="dashboard" element={guard('ViewReports', <Suspense fallback={loading}><DashboardPage /></Suspense>)} />
+              <Route path="reports" element={guard('ViewReports', <Suspense fallback={loading}><ReportsPage /></Suspense>)} />
               <Route path="my-orders" element={<MyOrdersPage />} />
               <Route path="work-orders" element={<WorkOrdersPage />} />
               <Route path="work-orders/:id" element={<WorkOrderDetailPage />} />

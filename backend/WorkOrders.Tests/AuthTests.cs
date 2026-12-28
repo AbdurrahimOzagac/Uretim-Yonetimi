@@ -48,6 +48,7 @@ public class AuthTests(ApiFixture api)
     [InlineData("GET", "/api/dashboard", "ShiftLead,Planner,Maintenance,Management")]
     [InlineData("GET", "/api/dashboard/machines", "ShiftLead,Planner,Maintenance,Management")]
     [InlineData("GET", "/api/reports", "ShiftLead,Planner,Maintenance,Management")]
+    [InlineData("GET", "/api/reports/shifts", "ShiftLead,Planner,Maintenance,Management")]
     [InlineData("GET", "/api/reports/operators", "ShiftLead,Management")]
     [InlineData("GET", "/api/audit", "Management,Admin")]
     [InlineData("GET", "/api/users", "Admin")]
